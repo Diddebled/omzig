@@ -2,7 +2,7 @@ import express from "express";
 import { z } from "zod";
 import { levelFromXp } from "../shared/level.ts";
 import type { Db } from "./db.ts";
-import { visibleDecks } from "./decks.ts";
+import { deckDetail, deleteDeck, deleteQuestion, flagQuestion, updateDeck, visibleDecks } from "./decks.ts";
 import { acceptFriend, friendsView, leaderboard, removeFriend, requestFriend } from "./friends.ts";
 import { HttpError, errorHandler, parseBody, route } from "./http.ts";
 import {
@@ -120,6 +120,58 @@ export function createApp({ db, env, now }: AppOptions) {
     "/api/friends/:id",
     route((req, res) => {
       removeFriend(db, requireProfile(req).id, idParam(req.params.id));
+      res.json({ ok: true });
+    }),
+  );
+
+  const viewer = (req: Parameters<typeof requireProfile>[0]) => ({ id: requireProfile(req).id });
+
+  app.get(
+    "/api/decks/:id",
+    route((req, res) => {
+      res.json(deckDetail(db, viewer(req), idParam(req.params.id)));
+    }),
+  );
+
+  app.patch(
+    "/api/decks/:id",
+    route((req, res) => {
+      const who = viewer(req);
+      const id = idParam(req.params.id);
+      const change = parseBody(
+        z.object({
+          title: z.string().trim().min(1).max(120).optional(),
+          visibility: z.enum(["private", "friends", "everyone"]).optional(),
+          sharedWith: z.array(z.number().int().positive()).max(200).optional(),
+        }),
+        req.body,
+      );
+      updateDeck(db, who, id, change);
+      res.json(deckDetail(db, who, id));
+    }),
+  );
+
+  app.delete(
+    "/api/decks/:id",
+    route((req, res) => {
+      deleteDeck(db, viewer(req), idParam(req.params.id));
+      res.json({ ok: true });
+    }),
+  );
+
+  app.patch(
+    "/api/questions/:id",
+    route((req, res) => {
+      const { flagged } = parseBody(z.object({ flagged: z.boolean() }), req.body);
+      flagQuestion(db, viewer(req), idParam(req.params.id), flagged);
+      res.json({ ok: true });
+    }),
+  );
+
+  app.delete(
+    "/api/questions/:id",
+    route((req, res) => {
+      deleteQuestion(db, viewer(req), idParam(req.params.id));
       res.json({ ok: true });
     }),
   );
