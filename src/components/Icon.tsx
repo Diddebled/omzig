@@ -12,6 +12,7 @@ const paths = {
   text: "M5 5h14M5 9.5h14M5 14h14M5 18.5h8",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   close: "M6 6l12 12M18 6 6 18",
+  shield: "M12 3 5 6v5.5c0 4.3 3 8 7 9.5 4-1.5 7-5.2 7-9.5V6zM9 12l2 2 4-4",
 } as const;
 
 export type IconName = keyof typeof paths;

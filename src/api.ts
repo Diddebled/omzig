@@ -17,6 +17,27 @@ export function setToken(token: string | null): void {
   }
 }
 
+const ADMIN_KEY = "omzig.admin";
+
+/** This device's admin session, if it logged in with the admin password. */
+export function getAdminToken(): string | null {
+  try {
+    return localStorage.getItem(ADMIN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(ADMIN_KEY, token);
+    else localStorage.removeItem(ADMIN_KEY);
+  } catch {
+    // Storage blocked: the session lasts for this page load only.
+  }
+  window.dispatchEvent(new Event("omzig-admin"));
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -31,6 +52,8 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers["x-omzig-token"] = token;
+  const adminToken = getAdminToken();
+  if (adminToken) headers["x-omzig-admin"] = adminToken;
   const form = body instanceof FormData;
   if (body !== undefined && !form) headers["content-type"] = "application/json";
   let res: Response;
@@ -114,4 +137,19 @@ export type AiStatus = {
   generate: AiAllowance;
   grade: AiAllowance;
   explain: AiAllowance;
+};
+
+export type AdminData = {
+  decks: Array<{ id: number; title: string; owner: string; visibility: "private" | "friends" | "everyone"; questions: number }>;
+  devices: Array<{
+    id: number;
+    nickname: string;
+    xp: number;
+    streak: number;
+    lastSeenAt: string;
+    recoveryCode: string | null;
+    aiBlocked: boolean;
+    aiToday: { calls: number; inputTokens: number; outputTokens: number; limitReached: boolean };
+  }>;
+  aiToday: { calls: number; inputTokens: number; outputTokens: number; usd: number };
 };

@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Shell } from "./components/Shell.tsx";
 import { Create } from "./pages/Create.tsx";
 import { Deck } from "./pages/Deck.tsx";
+import { Admin } from "./pages/Admin.tsx";
 import { Friends } from "./pages/Friends.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Quiz } from "./pages/Quiz.tsx";
@@ -30,6 +31,7 @@ function Gate() {
         <Route path="create" element={<Create />} />
         <Route path="live" element={<Soon title="Play live" />} />
         <Route path="friends" element={<Friends />} />
+        <Route path="admin" element={<Admin />} />
         <Route path="decks/:id" element={<Deck />} />
         <Route path="*" element={<Soon title="Page not found" note="There's nothing at this address." />} />
       </Route>
