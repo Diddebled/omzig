@@ -1,5 +1,8 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { Shell } from "./components/Shell.tsx";
+import { Home } from "./pages/Home.tsx";
 import { Onboarding } from "./pages/Onboarding.tsx";
+import { Soon } from "./pages/Soon.tsx";
 import { ProfileProvider, useProfileContext } from "./profile.tsx";
 
 function Gate() {
@@ -15,7 +18,15 @@ function Gate() {
   if (state.status === "none") return <Onboarding />;
   return (
     <Routes>
-      <Route path="*" element={<main className="onboarding"><h1 className="display">Hi {state.profile.nickname}</h1></main>} />
+      <Route element={<Shell />}>
+        <Route index element={<Home />} />
+        <Route path="create" element={<Soon title="New deck" />} />
+        <Route path="live" element={<Soon title="Play live" />} />
+        <Route path="friends" element={<Soon title="Friends" />} />
+        <Route path="review" element={<Soon title="Review" />} />
+        <Route path="decks/:id" element={<Soon title="Deck" />} />
+        <Route path="*" element={<Soon title="Page not found" note="There's nothing at this address." />} />
+      </Route>
     </Routes>
   );
 }

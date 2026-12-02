@@ -57,3 +57,18 @@ export type Profile = {
 };
 
 export type Health = { ok: boolean; ai: { configured: boolean } };
+
+export type Level = { level: number; into: number; needed: number };
+
+export type DeckSummary = {
+  id: number;
+  title: string;
+  sourceLabel: string;
+  visibility: "private" | "friends" | "everyone";
+  owner: string;
+  mine: boolean;
+  questionCount: number;
+  createdAt: string;
+};
+
+export type Home = { profile: Profile; level: Level; dueCount: number; decks: DeckSummary[] };

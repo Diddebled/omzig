@@ -31,3 +31,48 @@ export function insertDeck(db: Db, ownerId: number, deck: NewDeck, now: Date): n
     throw err;
   }
 }
+
+export type DeckSummary = {
+  id: number;
+  title: string;
+  sourceLabel: string;
+  visibility: Visibility;
+  owner: string;
+  mine: boolean;
+  questionCount: number;
+  createdAt: string;
+};
+
+/** Decks this profile may study: its own, everyone's, and friend decks shared with it. */
+export function visibleDecks(db: Db, profileId: number): DeckSummary[] {
+  const rows = db
+    .prepare(
+      `SELECT d.id, d.title, d.source_label, d.visibility, d.created_at, p.nickname AS owner, d.owner_id,
+              (SELECT COUNT(*) FROM questions q WHERE q.deck_id = d.id AND q.flagged = 0) AS question_count
+       FROM decks d JOIN profiles p ON p.id = d.owner_id
+       WHERE d.owner_id = :me
+          OR d.visibility = 'everyone'
+          OR (d.visibility = 'friends' AND EXISTS (SELECT 1 FROM deck_shares s WHERE s.deck_id = d.id AND s.profile_id = :me))
+       ORDER BY d.owner_id = :me DESC, d.created_at DESC, d.id DESC`,
+    )
+    .all({ me: profileId }) as Array<{
+    id: number;
+    title: string;
+    source_label: string;
+    visibility: Visibility;
+    created_at: string;
+    owner: string;
+    owner_id: number;
+    question_count: number;
+  }>;
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    sourceLabel: r.source_label,
+    visibility: r.visibility,
+    owner: r.owner,
+    mine: r.owner_id === profileId,
+    questionCount: r.question_count,
+    createdAt: r.created_at,
+  }));
+}

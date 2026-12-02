@@ -1,6 +1,8 @@
 import express from "express";
 import { z } from "zod";
+import { levelFromXp } from "../shared/level.ts";
 import type { Db } from "./db.ts";
+import { visibleDecks } from "./decks.ts";
 import { HttpError, errorHandler, parseBody, route } from "./http.ts";
 import {
   createProfile,
@@ -62,6 +64,22 @@ export function createApp({ db, env, now }: AppOptions) {
       const profile = requireProfile(req);
       const { nickname } = parseBody(z.object({ nickname: nicknameSchema }), req.body);
       res.json(profileView(renameProfile(db, profile.id, nickname)));
+    }),
+  );
+
+  app.get(
+    "/api/home",
+    route((req, res) => {
+      const profile = requireProfile(req);
+      const { due } = db
+        .prepare("SELECT COUNT(*) AS due FROM cards WHERE profile_id = ? AND due <= ?")
+        .get(profile.id, now().toISOString()) as { due: number };
+      res.json({
+        profile: profileView(profile),
+        level: levelFromXp(profile.xp),
+        dueCount: due,
+        decks: visibleDecks(db, profile.id),
+      });
     }),
   );
 
