@@ -24,7 +24,8 @@ export type AiConfig = {
 export type AiAction = "generate" | "grade" | "explain";
 export type AiUsage = { inputTokens: number; outputTokens: number };
 export type AiResult<T> = { data: T; usage: AiUsage };
-export type AiDeps = { config: AiConfig; fetch?: typeof fetch };
+/** `signal` aborts the call, for example when the person waiting for it leaves. */
+export type AiDeps = { config: AiConfig; fetch?: typeof fetch; signal?: AbortSignal };
 
 function num(raw: string | undefined, fallback: number): number {
   const n = Number(raw);
@@ -62,14 +63,19 @@ const completionSchema = z.object({
   usage: z.object({ prompt_tokens: z.number().default(0), completion_tokens: z.number().default(0) }).partial().optional(),
 });
 
-async function chatJson<T>(
-  deps: AiDeps,
-  request: { action: AiAction; system: string; user: string; schema: z.ZodType<T>; maxTokens: number },
-): Promise<AiResult<T>> {
-  const { config } = deps;
+/** Throws 503 when no key is set, so routes can refuse before doing any work. */
+export function assertAiConfigured(config: AiConfig): void {
   if (!config.apiKey) {
     throw new HttpError(503, "ai_not_configured", "AI is off. Add your key to .env (AI_API_KEY) and restart Omzig.");
   }
+}
+
+async function chatJson<T>(
+  deps: AiDeps,
+  request: { action: AiAction; system: string; user: string; images?: string[]; schema: z.ZodType<T>; maxTokens: number },
+): Promise<AiResult<T>> {
+  const { config } = deps;
+  assertAiConfigured(config);
   const thinking = config.thinking === "auto" && request.action === "generate";
   const usage: AiUsage = { inputTokens: 0, outputTokens: 0 };
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -82,16 +88,22 @@ async function chatJson<T>(
           model: config.model,
           messages: [
             { role: "system", content: request.system },
-            { role: "user", content: request.user },
+            {
+              role: "user",
+              content: request.images?.length
+                ? [{ type: "text", text: request.user }, ...request.images.map((url) => ({ type: "image_url", image_url: { url } }))]
+                : request.user,
+            },
           ],
           response_format: { type: "json_object" },
           max_tokens: request.maxTokens,
           // DeepSeek and Ollama both read this; leaving it out keeps the model's default thinking.
           ...(!thinking && { reasoning_effort: "none" }),
         }),
-        signal: AbortSignal.timeout(request.action === "generate" ? 300_000 : 60_000),
+        signal: AbortSignal.any([AbortSignal.timeout(request.action === "generate" ? 300_000 : 60_000), ...(deps.signal ? [deps.signal] : [])]),
       });
     } catch {
+      if (deps.signal?.aborted) throw new AiError(499, "ai_cancelled", "Stopped.", usage);
       throw new AiError(502, "ai_unreachable", "Couldn't reach the AI. Check your connection and AI_BASE_URL.", usage);
     }
     if (!res.ok) {
@@ -130,22 +142,29 @@ function playable(q: QuestionDraft): boolean {
   return true;
 }
 
+export type GeneratedDeck = { title: string; questions: QuestionDraft[] };
+
+/** Writes a deck from text and/or photos (data URLs). Malformed questions are dropped; none left counts as a failed reply. */
 export async function generateQuestions(
   deps: AiDeps,
-  input: { material: string; count: number; types: QuestionType[] },
-): Promise<AiResult<QuestionDraft[]>> {
-  const schema = z.object({ questions: z.array(questionDraftSchema) }).transform((r) => r.questions.filter(playable)).refine((qs) => qs.length > 0);
+  input: { material: string; images?: string[]; count: number; types: QuestionType[] },
+): Promise<AiResult<GeneratedDeck>> {
+  const schema = z
+    .object({ title: z.string().default(""), questions: z.array(questionDraftSchema) })
+    .transform((r) => ({ title: r.title.trim().slice(0, 80), questions: r.questions.filter(playable).slice(0, 50) }))
+    .refine((r) => r.questions.length > 0);
   return chatJson(deps, {
     action: "generate",
     system: [
       "You write study quizzes from the user's material. Reply with JSON only, shaped like:",
-      '{"questions":[{"type":"mcq","prompt":"...","choices":["...","...","...","..."],"answer":"...","accepted_answers":[],"explanation":"...","source_quote":"..."}]}',
+      '{"title":"short deck title","questions":[{"type":"mcq","prompt":"...","choices":["...","...","...","..."],"answer":"...","accepted_answers":[],"explanation":"...","source_quote":"..."}]}',
       `Write about ${input.count} questions using only these types: ${input.types.map((t) => typeNames[t]).join("; ")}.`,
       "Test the important ideas, not trivia. Base every question on the material only.",
       "answer must match one choice exactly for mcq. accepted_answers: other spellings for fill, key points for short.",
       "explanation: one or two sentences on why the answer is right. source_quote: a short exact quote from the material that supports it.",
     ].join("\n"),
-    user: input.material,
+    user: input.material || "The material is in the attached photos.",
+    images: input.images,
     schema,
     maxTokens: 8000,
   });

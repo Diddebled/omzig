@@ -1,12 +1,16 @@
 import express from "express";
+import multer from "multer";
 import { z } from "zod";
 import { levelFromXp } from "../shared/level.ts";
-import { readAiConfig } from "./ai.ts";
+import { questionTypes } from "../shared/question.ts";
+import { assertAiConfigured, generateQuestions, readAiConfig, type AiAction } from "./ai.ts";
+import { checkAiAllowed, withAiAllowance, type AiCaller } from "./ai-limits.ts";
 import { recordAnswer } from "./answers.ts";
 import type { Db } from "./db.ts";
-import { deckDetail, deleteDeck, deleteQuestion, flagQuestion, updateDeck, visibleDecks } from "./decks.ts";
+import { deckDetail, deleteDeck, insertDeck, deleteQuestion, flagQuestion, updateDeck, visibleDecks } from "./decks.ts";
 import { acceptFriend, friendsView, leaderboard, removeFriend, requestFriend } from "./friends.ts";
 import { HttpError, errorHandler, parseBody, route } from "./http.ts";
+import { gatherMaterial } from "./ingest.ts";
 import { dueCount, reviewSession } from "./review.ts";
 import {
   createProfile,
@@ -201,6 +205,84 @@ export function createApp({ db, env, now }: AppOptions) {
         req.body,
       );
       res.json(recordAnswer(db, profile, input, now()));
+    }),
+  );
+
+  const aiCaller = (req: express.Request): AiCaller => ({
+    profileId: requireProfile(req).id,
+    ip: req.socket.remoteAddress ?? "",
+    admin: false,
+  });
+
+  /** What this device may do with AI right now, so the UI can explain before anyone tries. */
+  app.get(
+    "/api/ai",
+    route((req, res) => {
+      const caller = aiCaller(req);
+      const allowance = (action: AiAction) => {
+        try {
+          assertAiConfigured(ai);
+          checkAiAllowed(db, ai, caller, action, now());
+          return { ok: true };
+        } catch (err) {
+          const { code, message } = err as HttpError;
+          return { ok: false, code, message };
+        }
+      };
+      res.json({
+        configured: ai.apiKey !== "",
+        maxInputChars: ai.maxInputChars,
+        generate: allowance("generate"),
+        grade: allowance("grade"),
+        explain: allowance("explain"),
+      });
+    }),
+  );
+
+  const uploads = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 20 } }).array("files", 20);
+
+  app.post(
+    "/api/decks/generate",
+    route(async (req, res) => {
+      const caller = aiCaller(req);
+      assertAiConfigured(ai);
+      checkAiAllowed(db, ai, caller, "generate", now());
+      await new Promise<void>((resolve, reject) =>
+        uploads(req, res, (err: unknown) => {
+          if (!err) return resolve();
+          const code = (err as { code?: string }).code;
+          if (code === "LIMIT_FILE_SIZE") reject(new HttpError(413, "file_too_big", "One file is over 50 MB. Split it up first."));
+          else if (code === "LIMIT_FILE_COUNT" || code === "LIMIT_UNEXPECTED_FILE") reject(new HttpError(400, "too_many_files", "Upload at most 20 files at once."));
+          else reject(err);
+        }),
+      );
+      const fields = parseBody(
+        z.object({
+          text: z.string().max(5_000_000).optional(),
+          url: z.string().max(2000).optional(),
+          title: z.string().trim().max(120).optional(),
+          count: z.coerce.number().int().min(3).max(50).default(10),
+          types: z.string().optional(),
+        }),
+        req.body ?? {},
+      );
+      const types = (fields.types ?? "").split(",").filter((t): t is (typeof questionTypes)[number] => (questionTypes as readonly string[]).includes(t));
+      // Stop the AI call if the person leaves before it's done, so no deck appears behind their back.
+      const left = new AbortController();
+      res.on("close", () => {
+        if (!res.writableFinished) left.abort();
+      });
+      const material = await gatherMaterial({ text: fields.text, url: fields.url, files: (req.files as Express.Multer.File[] | undefined) ?? [] }, ai.maxInputChars);
+      const generated = await withAiAllowance(db, ai, caller, "generate", now, () =>
+        generateQuestions({ config: ai, signal: left.signal }, { material: material.text, images: material.images, count: fields.count, types: types.length ? types : [...questionTypes] }),
+      );
+      const id = insertDeck(
+        db,
+        caller.profileId,
+        { title: fields.title || generated.title || material.sourceLabel, sourceLabel: material.sourceLabel, visibility: "private", questions: generated.questions },
+        now(),
+      );
+      res.status(201).json({ id });
     }),
   );
 
