@@ -3,3 +3,10 @@ dist
 data
 .env
 .DS_Store
+
+# Added by Kit
+# show-me-your-work decision logs are working artifacts; commit one deliberately with `git add -f`
+decisions.tsv
+.audit/
+# Local issue tracker: issues stay on this machine
+/issues.md
