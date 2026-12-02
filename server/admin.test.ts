@@ -96,7 +96,7 @@ describe("the admin page", () => {
         lastSeenAt: "2026-12-02T10:00:00.000Z",
         recoveryCode: expect.stringMatching(/\S/),
         aiBlocked: false,
-        aiToday: { calls: 1, inputTokens: 100, outputTokens: 20 },
+        aiToday: { calls: 1, inputTokens: 100, outputTokens: 20, limitReached: false },
       },
     ]);
     expect(page.aiToday).toMatchObject({ calls: 1, inputTokens: 100, outputTokens: 20, usd: expect.any(Number) });
@@ -114,7 +114,10 @@ describe("the admin page", () => {
 
     expect((await explain()).status).toBe(200);
     expect((await explain()).status).toBe(429);
+    const limited = async () => (await api.call("GET", "/api/admin", undefined, undefined, token)).body.devices[0].aiToday.limitReached;
+    expect(await limited()).toBe(true);
     await api.call("POST", `/api/admin/devices/${me.id}/reset-ai`, undefined, undefined, token);
+    expect(await limited()).toBe(false);
     expect((await explain()).status).toBe(200);
 
     await api.call("POST", `/api/admin/devices/${me.id}/block-ai`, { blocked: true }, undefined, token);

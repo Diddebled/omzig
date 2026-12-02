@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Request } from "express";
-import type { AiConfig } from "./ai.ts";
+import type { AiAction, AiConfig } from "./ai.ts";
 import { aiSpendToday } from "./ai-limits.ts";
 import type { Db } from "./db.ts";
 import { HttpError } from "./http.ts";
@@ -69,6 +69,28 @@ export function adminView(db: Db, config: AiConfig, now: Date) {
        FROM decks d JOIN profiles p ON p.id = d.owner_id ORDER BY d.created_at DESC, d.id DESC`,
     )
     .all();
+  function deviceRow(r: Record<string, string | number>) {
+    // Calls this device made today since its last reset, by action, against the daily caps.
+    const counts = db
+      .prepare(
+        `SELECT action, COUNT(*) AS n FROM ai_calls
+         WHERE day = ? AND profile_id = ? AND created_at > COALESCE((SELECT reset_at FROM ai_limit_resets WHERE day = ? AND profile_id = ?), '')
+         GROUP BY action`,
+      )
+      .all(day, Number(r.id), day, Number(r.id)) as Array<{ action: AiAction; n: number }>;
+    const limitReached = counts.some((c) => c.n >= config.caps[c.action]);
+    return {
+      id: r.id,
+      nickname: r.nickname,
+      xp: r.xp,
+      streak: r.streak,
+      lastSeenAt: r.last_seen_at,
+      recoveryCode: r.recovery_code,
+      aiBlocked: Boolean(r.ai_blocked),
+      aiToday: { calls: r.calls, inputTokens: r.input, outputTokens: r.output, limitReached },
+    };
+  }
+
   const devices = (
     db
       .prepare(
@@ -78,16 +100,7 @@ export function adminView(db: Db, config: AiConfig, now: Date) {
          GROUP BY p.id ORDER BY p.last_seen_at DESC`,
       )
       .all(day) as Array<Record<string, string | number>>
-  ).map((r) => ({
-    id: r.id,
-    nickname: r.nickname,
-    xp: r.xp,
-    streak: r.streak,
-    lastSeenAt: r.last_seen_at,
-    recoveryCode: r.recovery_code,
-    aiBlocked: Boolean(r.ai_blocked),
-    aiToday: { calls: r.calls, inputTokens: r.input, outputTokens: r.output },
-  }));
+  ).map(deviceRow);
   return { decks, devices, aiToday: aiSpendToday(db, config, now) };
 }
 

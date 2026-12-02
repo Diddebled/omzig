@@ -110,7 +110,7 @@ a { color: inherit; }
 }
 .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   background: var(--surface); border-top: 1px solid var(--line);
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 }
@@ -466,3 +466,22 @@ a { color: inherit; }
 .making-dots span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes making-pulse { 0%, 100% { opacity: 0.2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .making-dots span { animation: none; opacity: 0.6; } }
+
+/* Admin */
+.admin-page { display: grid; gap: 24px; }
+.admin-page .page-title { margin: 0; }
+.admin-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-lede { margin: 4px 0 0; text-wrap: pretty; }
+.admin-login { display: grid; gap: 14px; justify-items: start; }
+.admin-login .field { width: 100%; }
+.admin-stats .result-stat { text-align: center; }
+.admin-badge { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fde8ec; color: var(--danger); font-size: 0.75rem; font-weight: 700; vertical-align: 2px; }
+.admin-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; color: var(--ink); letter-spacing: 0.02em; }
+.admin-badge-me { background: var(--blue-soft); color: var(--blue); }
+.admin-badge-wait { background: #fdf3dc; color: var(--gold); }
+.admin-notice { font-size: 0.875rem; }
+@media (max-width: 640px) {
+  .admin-device { flex-wrap: wrap; }
+  .admin-device .person-actions { margin-left: 0; width: 100%; }
+  .admin-device .person-name { white-space: normal; }
+}
