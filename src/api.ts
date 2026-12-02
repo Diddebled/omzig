@@ -27,15 +27,17 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers["x-omzig-token"] = token;
-  if (body !== undefined) headers["content-type"] = "application/json";
+  const form = body instanceof FormData;
+  if (body !== undefined && !form) headers["content-type"] = "application/json";
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : form ? body : JSON.stringify(body), signal });
+  } catch (err) {
+    if (signal?.aborted) throw err;
     throw new ApiError(0, "offline", "Can't reach Omzig. Check that you're on the same Wi-Fi as the host.");
   }
   const text = await res.text();
@@ -103,4 +105,13 @@ export type DeckDetail = {
     sharedWith?: number[];
   };
   questions: Question[];
+};
+
+export type AiAllowance = { ok: true } | { ok: false; code: string; message: string };
+export type AiStatus = {
+  configured: boolean;
+  maxInputChars: number;
+  generate: AiAllowance;
+  grade: AiAllowance;
+  explain: AiAllowance;
 };

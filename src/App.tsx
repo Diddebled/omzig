@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Shell } from "./components/Shell.tsx";
+import { Create } from "./pages/Create.tsx";
 import { Deck } from "./pages/Deck.tsx";
 import { Friends } from "./pages/Friends.tsx";
 import { Home } from "./pages/Home.tsx";
@@ -26,7 +27,7 @@ function Gate() {
       <Route path="review" element={<Review />} />
       <Route element={<Shell />}>
         <Route index element={<Home />} />
-        <Route path="create" element={<Soon title="New deck" />} />
+        <Route path="create" element={<Create />} />
         <Route path="live" element={<Soon title="Play live" />} />
         <Route path="friends" element={<Friends />} />
         <Route path="decks/:id" element={<Deck />} />
