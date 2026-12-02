@@ -107,6 +107,8 @@ const migrations: string[] = [
     expires_at TEXT NOT NULL
   );
   `,
+  // The card as it was before a review answer, so "I was right" can put it back.
+  `ALTER TABLE reviews ADD COLUMN card_before TEXT;`,
 ];
 
 export function openDb(path: string): Db {

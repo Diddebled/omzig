@@ -44,7 +44,7 @@ describe("answering in quiz mode", () => {
   test("a short answer without AI asks the player to grade themselves, then records their call", async () => {
     const { api, paul, short } = await setup();
     const ask = await api.call("POST", "/api/answers", { questionId: short, mode: "quiz", answer: "because", inARow: 0 }, paul);
-    expect(ask.body).toEqual({ grade: "needs_self_grade" });
+    expect(ask.body).toEqual({ grade: "needs_self_grade", reason: "AI grading is off, so check this one yourself." });
     expect((await api.call("GET", "/api/me", undefined, paul)).body.xp).toBe(0);
 
     const self = await api.call("POST", "/api/answers", { questionId: short, mode: "quiz", answer: "because", selfGrade: true, inARow: 0 }, paul);
