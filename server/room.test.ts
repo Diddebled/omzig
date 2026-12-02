@@ -84,6 +84,15 @@ describe("a question", () => {
     expect(r.playerView(BEN, s(6)).reveal).toMatchObject({ result: "wrong", points: 0 });
   });
 
+  test("scores stay hidden until the reveal, so nobody can tell early who was right", () => {
+    const r = started();
+    r.answer(ANA, "Paris", s(1));
+    expect(r.playerView(ANA, s(1)).me.score).toBe(0);
+    expect(r.hostView(s(1)).leaderboard.map((p) => p.score)).toEqual([0, 0]);
+    r.tick(s(20));
+    expect(r.playerView(ANA, s(20)).me.score).toBe(975);
+  });
+
   test("fill in answers forgive small typos", () => {
     const r = started("race", { qs: [questions[2]!] });
     r.answer(ANA, "Oxigen", 0);
@@ -97,7 +106,7 @@ describe("a question", () => {
     r.answer(ANA, "Paris", s(2));
     expect(r.hostView(s(2))).toMatchObject({ phase: "question", answered: 1, answering: 2 });
     r.answer(BEN, "Paris", s(3));
-    expect(r.hostView(s(3))).toMatchObject({ phase: "reveal", endsIn: s(5), reveal: { answer: "Paris", counts: { Paris: 2 } } });
+    expect(r.hostView(s(3))).toMatchObject({ phase: "reveal", endsIn: s(5), reveal: { answer: "Paris", counts: { Paris: 2 }, right: 2 } });
   });
 
   test("a player can't change their answer, and can't answer after time is up", () => {
@@ -167,8 +176,8 @@ describe("pause and skip", () => {
     expect(() => r.answer(ANA, "Paris", s(60))).toThrow(expect.objectContaining({ code: "paused" }));
     r.resume(s(60));
     r.answer(ANA, "Paris", s(65));
-    expect(r.playerView(ANA, s(65)).me.score).toBe(750);
     expect(r.tick(s(75))).toBe(true);
+    expect(r.playerView(ANA, s(75)).me.score).toBe(750);
   });
 
   test("skipping a question reveals it now; skipping the reveal moves on now", () => {
@@ -214,7 +223,9 @@ describe("rejoining and joining late", () => {
     expect(r.join(CAT, "Cat", t)).toEqual({ role: "player", rejoined: false });
     expect(r.playerView(CAT, t).me).toMatchObject({ score: 0 });
     r.answer(CAT, "False", t);
-    expect(r.playerView(CAT, t)).toMatchObject({ phase: "question", answered: true, me: { score: 1000 } });
+    expect(r.playerView(CAT, t)).toMatchObject({ phase: "question", answered: true });
+    r.skip(t);
+    expect(r.playerView(CAT, t).me.score).toBe(1000);
   });
 
   test("in Survival, a late player only watches", () => {
@@ -223,6 +234,8 @@ describe("rejoining and joining late", () => {
     expect(() => r.answer(CAT, "Paris", s(1))).toThrow(expect.objectContaining({ code: "spectating" }));
     expect(r.playerView(CAT, s(1)).me).toMatchObject({ spectator: true });
     expect(r.hostView(s(1)).leaderboard.map((p) => p.nickname)).toEqual(["Ana", "Ben"]);
+    r.skip(s(2));
+    expect(r.playerView(CAT, s(2)).reveal).toMatchObject({ answer: "Paris", result: null, points: 0 });
   });
 });
 

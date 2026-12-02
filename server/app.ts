@@ -12,6 +12,8 @@ import { deckDetail, deleteDeck, insertDeck, deleteQuestion, flagQuestion, updat
 import { acceptFriend, friendsView, leaderboard, removeFriend, requestFriend } from "./friends.ts";
 import { HttpError, errorHandler, parseBody, route } from "./http.ts";
 import { gatherMaterial } from "./ingest.ts";
+import { lanAddresses } from "./lan.ts";
+import { createLive, hostRoomSchema } from "./live.ts";
 import { dueCount, reviewSession } from "./review.ts";
 import {
   createProfile,
@@ -138,6 +140,19 @@ export function createApp({ db, env, now }: AppOptions) {
     profileId: requireProfile(req).id,
     ip: req.socket.remoteAddress ?? "",
     admin: admin.isAdmin(req),
+  });
+
+  const live = createLive(db, now);
+
+  app.post(
+    "/api/rooms",
+    route((req, res) => {
+      res.status(201).json(live.hostRoom(viewer(req), parseBody(hostRoomSchema, req.body)));
+    }),
+  );
+
+  app.get("/api/lan", (_req, res) => {
+    res.json({ addresses: lanAddresses() });
   });
 
   app.get("/api/admin/status", (req, res) => {
@@ -353,5 +368,5 @@ export function createApp({ db, env, now }: AppOptions) {
 
   app.use("/api", (_req, _res, next) => next(new HttpError(404, "not_found", "No such API route")));
   app.use(errorHandler);
-  return app;
+  return Object.assign(app, { live });
 }

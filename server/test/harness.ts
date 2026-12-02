@@ -14,8 +14,12 @@ export async function startApi(options: Partial<AppOptions> = {}) {
   const db = options.db ?? openDb(":memory:");
   const app = createApp({ db, env: {}, now: () => new Date(), ...options });
   const server = createServer(app);
+  app.live.attach(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  closers.push(() => server.close());
+  closers.push(() => {
+    server.close();
+    server.closeAllConnections();
+  });
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   async function call(method: string, path: string, body?: unknown, token?: string, adminToken?: string) {
@@ -39,5 +43,5 @@ export async function startApi(options: Partial<AppOptions> = {}) {
     return res.body.token as string;
   }
 
-  return { db, base, call, join };
+  return { db, app, base, call, join };
 }

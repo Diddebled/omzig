@@ -119,7 +119,6 @@ export class Room {
     const total = this.settings.seconds * 1000;
     const points = correct ? 500 + Math.round((500 * (this.deadline - now)) / total) : 0;
     p.answers.set(this.index, { given, correct, points });
-    p.score += points;
     const waiting = this.active().filter((q) => q.connected && !q.answers.has(this.index));
     if (waiting.length === 0) this.reveal(now, false);
   }
@@ -181,7 +180,13 @@ export class Room {
       ...(this.phase === "reveal" &&
         question &&
         outcome && {
-          reveal: { answer: question.answer, counts, knockedOut: outcome.knockedOut.map((id) => this.players.get(id)!.nickname), spared: outcome.spared },
+          reveal: {
+            answer: question.answer,
+            counts,
+            right: [...this.players.values()].filter((p) => p.answers.get(this.index)?.correct).length,
+            knockedOut: outcome.knockedOut.map((id) => this.players.get(id)!.nickname),
+            spared: outcome.spared,
+          },
         }),
       leaderboard: this.standings(),
     };
@@ -203,12 +208,12 @@ export class Room {
       ...(this.phase === "question" && { answered: Boolean(answer) }),
       ...(this.phase === "reveal" &&
         question &&
-        outcome &&
-        playing && {
+        outcome && {
           reveal: {
             answer: question.answer,
             given: answer?.given ?? null,
-            result: (answer ? (answer.correct ? "correct" : "wrong") : "missed") as Result,
+            /** Null for someone only watching this question. */
+            result: (playing ? (answer ? (answer.correct ? "correct" : "wrong") : "missed") : null) as Result | null,
             points: answer?.points ?? 0,
             lostLife: p.lostLife.has(this.index),
             knockedOut: outcome.knockedOut.includes(id),
@@ -253,7 +258,9 @@ export class Room {
     this.pausedLeft = null;
   }
 
+  /** Points land here, not when answering, so scores give nothing away mid-question. */
   private reveal(now: number, skipped: boolean) {
+    for (const p of this.players.values()) p.score += p.answers.get(this.index)?.points ?? 0;
     const knockedOut: number[] = [];
     let spared = false;
     if (this.settings.mode === "survival") {
