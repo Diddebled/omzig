@@ -66,14 +66,17 @@ describe("switch and laptop", () => {
 
   test("before anyone flips the switch, the laptop is told nothing", async () => {
     const c = setup();
-    expect((await c.agent({ running: true, lanUrl: null })).body).toEqual({ wanted: null });
+    expect((await c.agent({ running: true, lanUrl: null })).body).toEqual({ wanted: null, flippedAt: null });
   });
 
   test("flipping the switch reaches the laptop, and its report reaches the page", async () => {
     const c = setup();
     const { cookie } = await c.login();
     expect((await c.call("POST", "/api/switch", { on: true }, { cookie })).status).toBe(200);
-    expect((await c.agent({ running: true, lanUrl: "http://10.0.0.5:3000" })).body).toEqual({ wanted: "on" });
+    expect((await c.agent({ running: true, lanUrl: "http://10.0.0.5:3000" })).body).toEqual({
+      wanted: "on",
+      flippedAt: Date.parse("2026-12-02T10:00:00Z"),
+    });
 
     const status = await c.call("GET", "/api/status", undefined, { cookie });
     expect(status.body).toMatchObject({ wanted: "on", laptopOnline: true, running: true, lanUrl: "http://10.0.0.5:3000" });
@@ -94,7 +97,7 @@ describe("switch and laptop", () => {
     const c = setup();
     const { cookie } = await c.login();
     await c.call("POST", "/api/switch", { on: true }, { cookie });
-    expect((await c.agent({ running: false, lanUrl: null, autoOff: true })).body).toEqual({ wanted: "off" });
+    expect((await c.agent({ running: false, lanUrl: null, autoOff: true })).body).toMatchObject({ wanted: "off" });
     expect((await c.call("GET", "/api/status", undefined, { cookie })).body).toMatchObject({ wanted: "off", autoOffAt: "2026-12-02T10:00:00.000Z" });
   });
 
@@ -105,5 +108,15 @@ describe("switch and laptop", () => {
     await c.agent({ running: false, lanUrl: null, autoOff: true });
     const flipped = await c.call("POST", "/api/switch", { on: false }, { cookie });
     expect(flipped.body).toMatchObject({ wanted: "off", autoOffAt: null });
+  });
+
+  test("each flip is a new command the laptop can tell apart, even off after off", async () => {
+    const c = setup();
+    const { cookie } = await c.login();
+    await c.call("POST", "/api/switch", { on: false }, { cookie });
+    c.tick(1000);
+    const again = await c.call("POST", "/api/switch", { on: false }, { cookie });
+    expect(again.body.flippedAt).toBe("2026-12-02T10:00:01.000Z");
+    expect((await c.agent({ running: true, lanUrl: null })).body).toEqual({ wanted: "off", flippedAt: Date.parse("2026-12-02T10:00:01Z") });
   });
 });

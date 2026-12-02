@@ -90,7 +90,9 @@ function holdAwake(on: boolean) {
   }
 }
 
-async function report(body: { running: boolean; lanUrl: string | null; autoOff: boolean }): Promise<Wanted> {
+type Command = { wanted: Wanted; flippedAt: number | null };
+
+async function report(body: { running: boolean; lanUrl: string | null; autoOff: boolean }): Promise<Command> {
   const res = await fetch(`${CONTROL_URL}/api/agent`, {
     method: "POST",
     headers: { authorization: `Bearer ${AGENT_KEY}`, "content-type": "application/json" },
@@ -98,20 +100,24 @@ async function report(body: { running: boolean; lanUrl: string | null; autoOff: 
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`control page answered ${res.status}`);
-  return ((await res.json()) as { wanted: Wanted }).wanted;
+  return (await res.json()) as Command;
 }
 
 let pendingAutoOff = false;
+let lastFlip: number | null | undefined; // undefined until the first check-in
 
 async function tick() {
   const exists = await sessionExists();
   const running = exists && (await healthy());
   if (!running || (await visitors()) > 0) busyAt = Date.now();
 
-  const wanted = await report({ running, lanUrl: running ? lanUrl() : null, autoOff: pendingAutoOff });
+  const { wanted, flippedAt } = await report({ running, lanUrl: running ? lanUrl() : null, autoOff: pendingAutoOff });
   pendingAutoOff = false;
+  // A flip made while the agent was down is history, not a command.
+  const offRequested = lastFlip !== undefined && flippedAt !== lastFlip && wanted === "off";
+  lastFlip = flippedAt;
 
-  const { action, autoOff } = decide({ wanted, sessionExists: exists, running, idleMs: Date.now() - busyAt, idleLimitMs: IDLE_LIMIT_MS });
+  const { action, autoOff } = decide({ wanted, offRequested, sessionExists: exists, running, idleMs: Date.now() - busyAt, idleLimitMs: IDLE_LIMIT_MS });
   if (action === "start") await start();
   if (action === "stop") await stop(autoOff ? "idle" : "switched off");
   // Tell the page on the next check-in, so the switch flips to off there too.

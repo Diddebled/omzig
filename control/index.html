@@ -149,7 +149,10 @@
         if (!status) return;
         const s = status;
         const wantOn = s.wanted === "on";
-        const pending = s.laptopOnline && s.wanted && wantOn !== s.running;
+        const justFlipped = s.flippedAt && Date.now() - Date.parse(s.flippedAt) < 30_000;
+        // On is a standing order; Off is a one-time command, so a server started by hand
+        // afterwards just shows as on.
+        const pending = s.laptopOnline && (wantOn ? !s.running : s.wanted === "off" && s.running && justFlipped);
         const sw = $("switch");
         sw.dataset.state = pending ? "pending" : s.running ? "on" : "off";
         sw.disabled = busy;
@@ -222,7 +225,7 @@
       $("switch").addEventListener("click", async () => {
         if (!status) return;
         busy = true; render();
-        const res = await api("POST", "/api/switch", { on: !(status.wanted === "on" || (status.wanted == null && status.running)) });
+        const res = await api("POST", "/api/switch", { on: $("switch").dataset.state === "pending" ? status.wanted !== "on" : !status.running });
         busy = false;
         if (res.status === 401) return showLogin();
         if (!res.ok) { $("panel-error").textContent = res.data.error || "Couldn't flip the switch."; render(); return; }

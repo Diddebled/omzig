@@ -18,7 +18,7 @@ const SESSION_DAYS = 30;
 const MAX_TRIES = 5;
 const LOCK_SECONDS = 60;
 const ONLINE_WINDOW_MS = 20_000;
-const KEYS = { wanted: "ctl:wanted", report: "ctl:report", fails: "ctl:fails", autoOff: "ctl:auto-off" };
+const KEYS = { wanted: "ctl:wanted", report: "ctl:report", fails: "ctl:fails", autoOff: "ctl:auto-off", flippedAt: "ctl:flipped-at" };
 
 export function createControl({ store, env, now }: { store: Store; env: ControlEnv; now: () => number }) {
   const sign = (value: string) => createHmac("sha256", env.SESSION_SECRET).update(value).digest("base64url");
@@ -58,6 +58,7 @@ export function createControl({ store, env, now }: { store: Store; env: ControlE
     const raw = await store.get(KEYS.report);
     const report = raw ? (JSON.parse(raw) as Report) : null;
     const autoOff = await store.get(KEYS.autoOff);
+    const flippedAt = await store.get(KEYS.flippedAt);
     const lanUrl = report?.lanUrl ?? null;
     return json(200, {
       wanted,
@@ -67,6 +68,7 @@ export function createControl({ store, env, now }: { store: Store; env: ControlE
       lanUrl,
       qrSvg: lanUrl ? await QRCode.toString(lanUrl, { type: "svg", margin: 1 }) : null,
       autoOffAt: autoOff || null,
+      flippedAt: flippedAt ? new Date(Number(flippedAt)).toISOString() : null,
     });
   }
 
@@ -84,7 +86,10 @@ export function createControl({ store, env, now }: { store: Store; env: ControlE
       await store.set(KEYS.wanted, "off");
       await store.set(KEYS.autoOff, new Date(now()).toISOString());
     }
-    return json(200, { wanted: await store.get(KEYS.wanted) });
+    // flippedAt tells each flip apart, so the laptop acts on a new Off once instead of
+    // stopping every server it sees while the switch reads off.
+    const flippedAt = await store.get(KEYS.flippedAt);
+    return json(200, { wanted: await store.get(KEYS.wanted), flippedAt: flippedAt ? Number(flippedAt) : null });
   }
 
   async function handle(request: Request): Promise<Response> {
@@ -108,6 +113,7 @@ export function createControl({ store, env, now }: { store: Store; env: ControlE
           const { on } = (await readJson(request)) as { on?: unknown };
           if (typeof on !== "boolean") return json(400, { error: "Send {on: true|false}." });
           await store.set(KEYS.wanted, on ? "on" : "off");
+          await store.set(KEYS.flippedAt, String(now()));
           await store.set(KEYS.autoOff, ""); // the note only describes the latest stop
           return await status();
         }
