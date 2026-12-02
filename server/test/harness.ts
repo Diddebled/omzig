@@ -18,10 +18,11 @@ export async function startApi(options: Partial<AppOptions> = {}) {
   closers.push(() => server.close());
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  async function call(method: string, path: string, body?: unknown, token?: string) {
+  async function call(method: string, path: string, body?: unknown, token?: string, adminToken?: string) {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers["content-type"] = "application/json";
     if (token) headers["x-omzig-token"] = token;
+    if (adminToken) headers["x-omzig-admin"] = adminToken;
     const res = await fetch(base + path, {
       method,
       headers,

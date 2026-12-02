@@ -17,6 +17,8 @@ export type AnswerInput = {
   selfGrade?: boolean;
   /** Correct answers in a row before this one, as the client counted them. */
   inARow: number;
+  /** The device holds an admin session, so it may study any deck. */
+  asAdmin?: boolean;
 };
 
 export type AnswerResult =
@@ -53,7 +55,7 @@ const fallbackReason: Record<string, string> = {
  * themselves; when the AI can't be used, the player is asked to grade themselves and told why.
  */
 export async function answerQuestion(db: Db, profile: ProfileRow, input: AnswerInput, ai: AiContext): Promise<AnswerResult> {
-  const question = studyQuestion(db, { id: profile.id }, input.questionId);
+  const question = studyQuestion(db, { id: profile.id, admin: input.asAdmin }, input.questionId);
   if (gradeAnswer(question, input.answer) !== "needs_ai" || input.selfGrade !== undefined) {
     return recordAnswer(db, profile, input, ai.now());
   }
@@ -83,8 +85,8 @@ export async function explainQuestion(db: Db, viewer: Viewer, input: { questionI
  * "I was right": the player overrules the AI's wrong verdict on their latest answer to a short
  * question. The wrong answer is taken back (its card too, in review) and recorded as right.
  */
-export function overruleAnswer(db: Db, profile: ProfileRow, input: { questionId: number; answer: string; inARow: number }, now: Date): AnswerResult {
-  const question = studyQuestion(db, { id: profile.id }, input.questionId);
+export function overruleAnswer(db: Db, profile: ProfileRow, input: { questionId: number; answer: string; inARow: number; asAdmin?: boolean }, now: Date): AnswerResult {
+  const question = studyQuestion(db, { id: profile.id, admin: input.asAdmin }, input.questionId);
   const last = db
     .prepare("SELECT id, mode, correct, card_before FROM reviews WHERE profile_id = ? AND question_id = ? ORDER BY id DESC LIMIT 1")
     .get(profile.id, question.id) as { id: number; mode: "quiz" | "review"; correct: number; card_before: string | null } | undefined;
@@ -102,7 +104,7 @@ export function recordAnswer(
   now: Date,
   replacing?: { id: number; mode: string; card_before: string | null },
 ): AnswerResult {
-  const question = studyQuestion(db, { id: profile.id }, input.questionId);
+  const question = studyQuestion(db, { id: profile.id, admin: input.asAdmin }, input.questionId);
   let grade = gradeAnswer(question, input.answer);
   if (grade === "needs_ai") {
     if (input.selfGrade === undefined) return { grade: "needs_self_grade" };

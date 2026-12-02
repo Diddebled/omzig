@@ -5,6 +5,7 @@ import { levelFromXp } from "../shared/level.ts";
 import { questionTypes } from "../shared/question.ts";
 import { assertAiConfigured, generateQuestions, readAiConfig, type AiAction } from "./ai.ts";
 import { checkAiAllowed, withAiAllowance, type AiCaller } from "./ai-limits.ts";
+import { adminAuth, adminView, blockAi, resetAiLimit } from "./admin.ts";
 import { answerQuestion, explainQuestion, overruleAnswer } from "./answers.ts";
 import type { Db } from "./db.ts";
 import { deckDetail, deleteDeck, insertDeck, deleteQuestion, flagQuestion, updateDeck, visibleDecks } from "./decks.ts";
@@ -37,6 +38,7 @@ export function createApp({ db, env, now }: AppOptions) {
   app.use("/api", loadProfile(db, now));
 
   const ai = readAiConfig(env);
+  const admin = adminAuth(db, env.ADMIN_PASSWORD, now);
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, ai: { configured: ai.apiKey !== "" } });
@@ -130,13 +132,57 @@ export function createApp({ db, env, now }: AppOptions) {
     }),
   );
 
-  const viewer = (req: Parameters<typeof requireProfile>[0]) => ({ id: requireProfile(req).id });
+  const viewer = (req: express.Request) => ({ id: requireProfile(req).id, admin: admin.isAdmin(req) });
 
   const aiCaller = (req: express.Request): AiCaller => ({
     profileId: requireProfile(req).id,
     ip: req.socket.remoteAddress ?? "",
-    admin: false,
+    admin: admin.isAdmin(req),
   });
+
+  app.get("/api/admin/status", (req, res) => {
+    res.json({ available: admin.available, admin: admin.isAdmin(req) });
+  });
+
+  app.post(
+    "/api/admin/login",
+    route((req, res) => {
+      const { password } = parseBody(z.object({ password: z.string().max(500) }), req.body);
+      res.json(admin.login(password));
+    }),
+  );
+
+  app.post("/api/admin/logout", (req, res) => {
+    admin.logout(req);
+    res.json({ ok: true });
+  });
+
+  app.get(
+    "/api/admin",
+    route((req, res) => {
+      admin.requireAdmin(req);
+      res.json(adminView(db, ai, now()));
+    }),
+  );
+
+  app.post(
+    "/api/admin/devices/:id/reset-ai",
+    route((req, res) => {
+      admin.requireAdmin(req);
+      resetAiLimit(db, idParam(req.params.id), now());
+      res.json({ ok: true });
+    }),
+  );
+
+  app.post(
+    "/api/admin/devices/:id/block-ai",
+    route((req, res) => {
+      admin.requireAdmin(req);
+      const { blocked } = parseBody(z.object({ blocked: z.boolean() }), req.body);
+      blockAi(db, idParam(req.params.id), blocked);
+      res.json({ ok: true });
+    }),
+  );
 
   app.get(
     "/api/decks/:id",
@@ -210,7 +256,7 @@ export function createApp({ db, env, now }: AppOptions) {
         }),
         req.body,
       );
-      res.json(await answerQuestion(db, profile, input, { config: ai, caller: aiCaller(req), now }));
+      res.json(await answerQuestion(db, profile, { ...input, asAdmin: admin.isAdmin(req) }, { config: ai, caller: aiCaller(req), now }));
     }),
   );
 
@@ -221,7 +267,7 @@ export function createApp({ db, env, now }: AppOptions) {
         z.object({ questionId: z.number().int().positive(), answer: z.string().max(2000), inARow: z.number().int().min(0).max(10000) }),
         req.body,
       );
-      res.json(overruleAnswer(db, requireProfile(req), input, now()));
+      res.json(overruleAnswer(db, requireProfile(req), { ...input, asAdmin: admin.isAdmin(req) }, now()));
     }),
   );
 
