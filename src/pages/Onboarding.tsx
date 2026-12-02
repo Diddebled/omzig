@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, api, type Profile } from "../api.ts";
+import { PixelGlow } from "../components/PixelGlow.tsx";
 import { useProfileContext } from "../profile.tsx";
 
 type Joined = { token: string; profile: Profile };
@@ -30,9 +31,10 @@ export function Onboarding() {
 
   return (
     <main className="onboarding">
+      <PixelGlow className="onboarding-glow" />
       <img className="onboarding-mark pixelated" src="/favicon.png" alt="" width={84} height={76} />
       <h1 className="display">Get addicted to Omzig</h1>
-      <p className="lede">AI quizzes that make studying easy. Pick a nickname to start.</p>
+      <p className="lede">AI quizzes that make studying easy</p>
       <form className="onboarding-form" onSubmit={submit}>
         <label className="field">
           <span>{mode === "new" ? "Nickname" : "Recovery code"}</span>
