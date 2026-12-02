@@ -1,4 +1,4 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.png" width="84" height="76" alt="" style="image-rendering: pixelated">
 
 # Omzig
 
