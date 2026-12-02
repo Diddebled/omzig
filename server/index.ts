@@ -12,6 +12,7 @@ const production = process.env.NODE_ENV === "production";
 const db = openDb(process.env.OMZIG_DB ? resolve(process.env.OMZIG_DB) : resolve(root, "data/omzig.db"));
 const app = createApp({ db, env: process.env, now: () => new Date() });
 const httpServer = createServer(app);
+app.live.attach(httpServer);
 
 if (production) {
   const dist = resolve(root, "dist");
