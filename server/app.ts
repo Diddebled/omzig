@@ -1,6 +1,7 @@
 import express from "express";
 import { z } from "zod";
 import { levelFromXp } from "../shared/level.ts";
+import { readAiConfig } from "./ai.ts";
 import { recordAnswer } from "./answers.ts";
 import type { Db } from "./db.ts";
 import { deckDetail, deleteDeck, deleteQuestion, flagQuestion, updateDeck, visibleDecks } from "./decks.ts";
@@ -31,8 +32,10 @@ export function createApp({ db, env, now }: AppOptions) {
   app.use(express.json({ limit: "2mb" }));
   app.use("/api", loadProfile(db, now));
 
+  const ai = readAiConfig(env);
+
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, ai: { configured: Boolean(env.AI_BASE_URL && env.AI_MODEL && env.AI_API_KEY) } });
+    res.json({ ok: true, ai: { configured: ai.apiKey !== "" } });
   });
 
   app.post(
