@@ -44,6 +44,11 @@ export type DeckSummary = {
   createdAt: string;
 };
 
+/** SQL condition: deck `d` is visible to profile `:me` (its own, everyone's, or shared with it). */
+export const VISIBLE_TO_ME = `(d.owner_id = :me
+          OR d.visibility = 'everyone'
+          OR (d.visibility = 'friends' AND EXISTS (SELECT 1 FROM deck_shares s WHERE s.deck_id = d.id AND s.profile_id = :me)))`;
+
 /** Decks this profile may study: its own, everyone's, and friend decks shared with it. */
 export function visibleDecks(db: Db, profileId: number): DeckSummary[] {
   const rows = db
@@ -51,9 +56,7 @@ export function visibleDecks(db: Db, profileId: number): DeckSummary[] {
       `SELECT d.id, d.title, d.source_label, d.visibility, d.created_at, p.nickname AS owner, d.owner_id,
               (SELECT COUNT(*) FROM questions q WHERE q.deck_id = d.id AND q.flagged = 0) AS question_count
        FROM decks d JOIN profiles p ON p.id = d.owner_id
-       WHERE d.owner_id = :me
-          OR d.visibility = 'everyone'
-          OR (d.visibility = 'friends' AND EXISTS (SELECT 1 FROM deck_shares s WHERE s.deck_id = d.id AND s.profile_id = :me))
+       WHERE ${VISIBLE_TO_ME}
        ORDER BY d.owner_id = :me DESC, d.created_at DESC, d.id DESC`,
     )
     .all({ me: profileId }) as Array<{
@@ -111,7 +114,7 @@ export type QuestionView = {
   flagged: boolean;
 };
 
-type QuestionRow = {
+export type QuestionRow = {
   id: number;
   type: QuestionDraft["type"];
   prompt: string;

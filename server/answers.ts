@@ -4,6 +4,7 @@ import type { Db } from "./db.ts";
 import { accessDeck, questionView, type Viewer } from "./decks.ts";
 import { HttpError } from "./http.ts";
 import type { ProfileRow } from "./profiles.ts";
+import { scheduleCard } from "./review.ts";
 import { localDay } from "./time.ts";
 
 export type AnswerInput = {
@@ -18,7 +19,15 @@ export type AnswerInput = {
 
 export type AnswerResult =
   | { grade: "needs_self_grade" }
-  | { grade: "correct" | "wrong"; correct: boolean; xp: number; inARow: number; profile: { xp: number; streak: number } };
+  | {
+      grade: "correct" | "wrong";
+      correct: boolean;
+      xp: number;
+      inARow: number;
+      profile: { xp: number; streak: number };
+      /** Review mode only: when this card comes back (ISO time). */
+      nextDue?: string;
+    };
 
 /** Loads a question the viewer may study. */
 export function studyQuestion(db: Db, viewer: Viewer, questionId: number) {
@@ -50,8 +59,9 @@ export function recordAnswer(db: Db, profile: ProfileRow, input: AnswerInput, no
     const updated = db
       .prepare("UPDATE profiles SET xp = xp + ?, streak = ?, last_study_day = ? WHERE id = ? RETURNING xp")
       .get(xp, streak.streak, streak.lastStudyDay, profile.id) as { xp: number };
+    const nextDue = input.mode === "review" ? scheduleCard(db, profile.id, question.id, correct, now) : undefined;
     db.exec("COMMIT");
-    return { grade, correct, xp, inARow, profile: { xp: updated.xp, streak: streak.streak } };
+    return { grade, correct, xp, inARow, profile: { xp: updated.xp, streak: streak.streak }, ...(nextDue && { nextDue }) };
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;

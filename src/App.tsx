@@ -5,6 +5,7 @@ import { Friends } from "./pages/Friends.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Quiz } from "./pages/Quiz.tsx";
 import { Onboarding } from "./pages/Onboarding.tsx";
+import { Review } from "./pages/Review.tsx";
 import { Soon } from "./pages/Soon.tsx";
 import { ProfileProvider, useProfileContext } from "./profile.tsx";
 
@@ -22,12 +23,12 @@ function Gate() {
   return (
     <Routes>
       <Route path="decks/:id/quiz" element={<Quiz />} />
+      <Route path="review" element={<Review />} />
       <Route element={<Shell />}>
         <Route index element={<Home />} />
         <Route path="create" element={<Soon title="New deck" />} />
         <Route path="live" element={<Soon title="Play live" />} />
         <Route path="friends" element={<Friends />} />
-        <Route path="review" element={<Soon title="Review" />} />
         <Route path="decks/:id" element={<Deck />} />
         <Route path="*" element={<Soon title="Page not found" note="There's nothing at this address." />} />
       </Route>

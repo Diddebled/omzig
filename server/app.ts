@@ -6,6 +6,7 @@ import type { Db } from "./db.ts";
 import { deckDetail, deleteDeck, deleteQuestion, flagQuestion, updateDeck, visibleDecks } from "./decks.ts";
 import { acceptFriend, friendsView, leaderboard, removeFriend, requestFriend } from "./friends.ts";
 import { HttpError, errorHandler, parseBody, route } from "./http.ts";
+import { dueCount, reviewSession } from "./review.ts";
 import {
   createProfile,
   findByRecoveryCode,
@@ -73,13 +74,10 @@ export function createApp({ db, env, now }: AppOptions) {
     "/api/home",
     route((req, res) => {
       const profile = requireProfile(req);
-      const { due } = db
-        .prepare("SELECT COUNT(*) AS due FROM cards WHERE profile_id = ? AND due <= ?")
-        .get(profile.id, now().toISOString()) as { due: number };
       res.json({
         profile: profileView(profile, now()),
         level: levelFromXp(profile.xp),
-        dueCount: due,
+        dueCount: dueCount(db, profile.id, now()),
         decks: visibleDecks(db, profile.id),
         leaderboard: leaderboard(db, profile.id, now()),
       });
@@ -174,6 +172,14 @@ export function createApp({ db, env, now }: AppOptions) {
     route((req, res) => {
       deleteQuestion(db, viewer(req), idParam(req.params.id));
       res.json({ ok: true });
+    }),
+  );
+
+  app.get(
+    "/api/review",
+    route((req, res) => {
+      const deck = req.query.deck === undefined ? undefined : idParam(req.query.deck);
+      res.json(reviewSession(db, requireProfile(req).id, now(), deck));
     }),
   );
 
