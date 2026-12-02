@@ -4,12 +4,10 @@ A local study app: drop in material (PDFs, notes, web pages) and get AI-generate
 
 ## Commands
 
-<!-- The commands an agent needs and can't guess. Delete this comment once filled in. -->
-
-- Install: `{{INSTALL_COMMAND}}`
-- Dev: `{{DEV_COMMAND}}`
-- Test: `{{TEST_COMMAND}}`
-- Check (lint + typecheck): `{{CHECK_COMMAND}}`
+- Install: `nub install`
+- Dev: `nub run dev` (serves on `0.0.0.0:3000`; run it in tmux)
+- Test: `nub run test`
+- Check (typecheck): `nub run check`
 
 ## Node tooling: nub
 

@@ -4,11 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=.env --ignore 'src/**' --ignore 'data/**' server/index.ts",
+    "dev": "nub watch server/index.ts",
     "build": "vite build",
-    "start": "NODE_ENV=production tsx --env-file-if-exists=.env server/index.ts",
-    "seed": "tsx scripts/seed.ts",
-    "typecheck": "tsc --noEmit",
+    "start": "NODE_ENV=production nub server/index.ts",
+    "seed": "nub scripts/seed.ts",
+    "check": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -32,7 +32,6 @@
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.0",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
