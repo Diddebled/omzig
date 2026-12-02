@@ -77,3 +77,30 @@ export type Person = { id: number; nickname: string };
 export type Friend = Person & { xp: number; streak: number };
 export type FriendsData = { friends: Friend[]; incoming: Person[]; outgoing: Person[] };
 export type LeaderboardRow = { id: number; nickname: string; weekXp: number; streak: number; me: boolean };
+
+export type QuestionType = "mcq" | "true_false" | "fill" | "short";
+export type Question = {
+  id: number;
+  type: QuestionType;
+  prompt: string;
+  choices: string[];
+  answer: string;
+  acceptedAnswers: string[];
+  explanation: string;
+  sourceQuote: string;
+  flagged: boolean;
+};
+export type DeckDetail = {
+  deck: {
+    id: number;
+    title: string;
+    sourceLabel: string;
+    visibility: DeckSummary["visibility"];
+    owner: string;
+    mine: boolean;
+    canEdit: boolean;
+    createdAt: string;
+    sharedWith?: number[];
+  };
+  questions: Question[];
+};
