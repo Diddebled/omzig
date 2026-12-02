@@ -1,6 +1,9 @@
 import type { Db } from "./db.ts";
 import { HttpError } from "./http.ts";
-import { localDay, weekStart } from "./time.ts";
+import { localDay, previousDay, weekStart } from "./time.ts";
+
+/** SQL for the streak still alive today: the last answer was today or yesterday. */
+const LIVE_STREAK = "CASE WHEN p.last_study_day >= :yesterday THEN p.streak ELSE 0 END";
 
 type Person = { id: number; nickname: string };
 type Friend = Person & { xp: number; streak: number };
@@ -18,15 +21,15 @@ function linkBetween(db: Db, a: number, b: number): Link | undefined {
     .get(a, b, b, a) as Link | undefined;
 }
 
-export function friendsView(db: Db, me: number): FriendsView {
+export function friendsView(db: Db, me: number, now: Date): FriendsView {
   const friends = db
     .prepare(
-      `SELECT p.id, p.nickname, p.xp, p.streak FROM friendships f
+      `SELECT p.id, p.nickname, p.xp, ${LIVE_STREAK} AS streak FROM friendships f
        JOIN profiles p ON p.id = CASE WHEN f.requester_id = :me THEN f.addressee_id ELSE f.requester_id END
        WHERE f.status = 'accepted' AND (f.requester_id = :me OR f.addressee_id = :me)
        ORDER BY p.nickname COLLATE NOCASE`,
     )
-    .all({ me }) as Friend[];
+    .all({ me, yesterday: previousDay(localDay(now)) }) as Friend[];
   const incoming = db
     .prepare(
       `SELECT p.id, p.nickname FROM friendships f JOIN profiles p ON p.id = f.requester_id
@@ -98,11 +101,11 @@ export function leaderboard(db: Db, me: number, now: Date): LeaderboardRow[] {
          UNION SELECT CASE WHEN requester_id = :me THEN addressee_id ELSE requester_id END
          FROM friendships WHERE status = 'accepted' AND (requester_id = :me OR addressee_id = :me)
        )
-       SELECT p.id, p.nickname, p.streak,
+       SELECT p.id, p.nickname, ${LIVE_STREAK} AS streak,
               COALESCE((SELECT SUM(r.xp) FROM reviews r WHERE r.profile_id = p.id AND r.day >= :since), 0) AS week_xp
        FROM circle c JOIN profiles p ON p.id = c.id
-       ORDER BY week_xp DESC, p.streak DESC, p.nickname COLLATE NOCASE`,
+       ORDER BY week_xp DESC, streak DESC, p.nickname COLLATE NOCASE`,
     )
-    .all({ me, since: weekStart(localDay(now)) }) as Array<{ id: number; nickname: string; streak: number; week_xp: number }>;
+    .all({ me, since: weekStart(localDay(now)), yesterday: previousDay(localDay(now)) }) as Array<{ id: number; nickname: string; streak: number; week_xp: number }>;
   return rows.map((r) => ({ id: r.id, nickname: r.nickname, weekXp: r.week_xp, streak: r.streak, me: r.id === me }));
 }

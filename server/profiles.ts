@@ -2,7 +2,9 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import type { Db } from "./db.ts";
+import { currentStreak } from "../shared/game.ts";
 import { HttpError } from "./http.ts";
+import { localDay } from "./time.ts";
 
 export type ProfileRow = {
   id: number;
@@ -35,12 +37,12 @@ function newToken(): string {
   return randomBytes(24).toString("base64url");
 }
 
-export function profileView(row: ProfileRow) {
+export function profileView(row: ProfileRow, now: Date) {
   return {
     id: row.id,
     nickname: row.nickname,
     xp: row.xp,
-    streak: row.streak,
+    streak: currentStreak({ streak: row.streak, lastStudyDay: row.last_study_day }, localDay(now)),
     lastStudyDay: row.last_study_day,
     recoveryCode: row.recovery_code,
   };

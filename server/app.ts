@@ -1,6 +1,7 @@
 import express from "express";
 import { z } from "zod";
 import { levelFromXp } from "../shared/level.ts";
+import { recordAnswer } from "./answers.ts";
 import type { Db } from "./db.ts";
 import { deckDetail, deleteDeck, deleteQuestion, flagQuestion, updateDeck, visibleDecks } from "./decks.ts";
 import { acceptFriend, friendsView, leaderboard, removeFriend, requestFriend } from "./friends.ts";
@@ -38,7 +39,7 @@ export function createApp({ db, env, now }: AppOptions) {
     route((req, res) => {
       const { nickname } = parseBody(z.object({ nickname: nicknameSchema }), req.body);
       const row = createProfile(db, nickname, now());
-      res.status(201).json({ token: row.token, profile: profileView(row) });
+      res.status(201).json({ token: row.token, profile: profileView(row, now()) });
     }),
   );
 
@@ -48,14 +49,14 @@ export function createApp({ db, env, now }: AppOptions) {
       const { code } = parseBody(z.object({ code: z.string() }), req.body);
       const row = findByRecoveryCode(db, code);
       if (!row) throw new HttpError(404, "unknown_code", "No profile has that recovery code. Check it and try again.");
-      res.json({ token: row.token, profile: profileView(row) });
+      res.json({ token: row.token, profile: profileView(row, now()) });
     }),
   );
 
   app.get(
     "/api/me",
     route((req, res) => {
-      res.json(profileView(requireProfile(req)));
+      res.json(profileView(requireProfile(req), now()));
     }),
   );
 
@@ -64,7 +65,7 @@ export function createApp({ db, env, now }: AppOptions) {
     route((req, res) => {
       const profile = requireProfile(req);
       const { nickname } = parseBody(z.object({ nickname: nicknameSchema }), req.body);
-      res.json(profileView(renameProfile(db, profile.id, nickname)));
+      res.json(profileView(renameProfile(db, profile.id, nickname), now()));
     }),
   );
 
@@ -76,7 +77,7 @@ export function createApp({ db, env, now }: AppOptions) {
         .prepare("SELECT COUNT(*) AS due FROM cards WHERE profile_id = ? AND due <= ?")
         .get(profile.id, now().toISOString()) as { due: number };
       res.json({
-        profile: profileView(profile),
+        profile: profileView(profile, now()),
         level: levelFromXp(profile.xp),
         dueCount: due,
         decks: visibleDecks(db, profile.id),
@@ -94,7 +95,7 @@ export function createApp({ db, env, now }: AppOptions) {
   app.get(
     "/api/friends",
     route((req, res) => {
-      res.json(friendsView(db, requireProfile(req).id));
+      res.json(friendsView(db, requireProfile(req).id, now()));
     }),
   );
 
@@ -173,6 +174,24 @@ export function createApp({ db, env, now }: AppOptions) {
     route((req, res) => {
       deleteQuestion(db, viewer(req), idParam(req.params.id));
       res.json({ ok: true });
+    }),
+  );
+
+  app.post(
+    "/api/answers",
+    route((req, res) => {
+      const profile = requireProfile(req);
+      const input = parseBody(
+        z.object({
+          questionId: z.number().int().positive(),
+          mode: z.enum(["quiz", "review"]),
+          answer: z.string().max(2000),
+          selfGrade: z.boolean().optional(),
+          inARow: z.number().int().min(0).max(10000),
+        }),
+        req.body,
+      );
+      res.json(recordAnswer(db, profile, input, now()));
     }),
   );
 

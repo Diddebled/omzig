@@ -107,8 +107,8 @@ describe("friends leaderboard on home", () => {
     const ids = Object.fromEntries(
       (api.db.prepare("SELECT id, nickname FROM profiles").all() as Array<{ id: number; nickname: string }>).map((r) => [r.nickname, r.id]),
     ) as Record<"Paul" | "Alex" | "Stranger", number>;
-    api.db.prepare("UPDATE profiles SET streak = 4 WHERE id = ?").run(ids.Alex);
-    api.db.prepare("UPDATE profiles SET streak = 1 WHERE id = ?").run(ids.Paul);
+    api.db.prepare("UPDATE profiles SET streak = 4, last_study_day = '2026-12-01' WHERE id = ?").run(ids.Alex);
+    api.db.prepare("UPDATE profiles SET streak = 1, last_study_day = '2026-12-02' WHERE id = ?").run(ids.Paul);
     const deck = api.db
       .prepare("INSERT INTO decks (owner_id, title, created_at) VALUES (?, 'D', '2026-12-01') RETURNING id")
       .get(ids.Paul) as { id: number };
