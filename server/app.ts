@@ -5,7 +5,7 @@ import { levelFromXp } from "../shared/level.ts";
 import { questionTypes } from "../shared/question.ts";
 import { assertAiConfigured, generateQuestions, readAiConfig, type AiAction } from "./ai.ts";
 import { checkAiAllowed, withAiAllowance, type AiCaller } from "./ai-limits.ts";
-import { recordAnswer } from "./answers.ts";
+import { answerQuestion, explainQuestion, overruleAnswer } from "./answers.ts";
 import type { Db } from "./db.ts";
 import { deckDetail, deleteDeck, insertDeck, deleteQuestion, flagQuestion, updateDeck, visibleDecks } from "./decks.ts";
 import { acceptFriend, friendsView, leaderboard, removeFriend, requestFriend } from "./friends.ts";
@@ -132,6 +132,12 @@ export function createApp({ db, env, now }: AppOptions) {
 
   const viewer = (req: Parameters<typeof requireProfile>[0]) => ({ id: requireProfile(req).id });
 
+  const aiCaller = (req: express.Request): AiCaller => ({
+    profileId: requireProfile(req).id,
+    ip: req.socket.remoteAddress ?? "",
+    admin: false,
+  });
+
   app.get(
     "/api/decks/:id",
     route((req, res) => {
@@ -192,7 +198,7 @@ export function createApp({ db, env, now }: AppOptions) {
 
   app.post(
     "/api/answers",
-    route((req, res) => {
+    route(async (req, res) => {
       const profile = requireProfile(req);
       const input = parseBody(
         z.object({
@@ -204,15 +210,28 @@ export function createApp({ db, env, now }: AppOptions) {
         }),
         req.body,
       );
-      res.json(recordAnswer(db, profile, input, now()));
+      res.json(await answerQuestion(db, profile, input, { config: ai, caller: aiCaller(req), now }));
     }),
   );
 
-  const aiCaller = (req: express.Request): AiCaller => ({
-    profileId: requireProfile(req).id,
-    ip: req.socket.remoteAddress ?? "",
-    admin: false,
-  });
+  app.post(
+    "/api/answers/overrule",
+    route((req, res) => {
+      const input = parseBody(
+        z.object({ questionId: z.number().int().positive(), answer: z.string().max(2000), inARow: z.number().int().min(0).max(10000) }),
+        req.body,
+      );
+      res.json(overruleAnswer(db, requireProfile(req), input, now()));
+    }),
+  );
+
+  app.post(
+    "/api/explain",
+    route(async (req, res) => {
+      const input = parseBody(z.object({ questionId: z.number().int().positive(), answer: z.string().max(2000) }), req.body);
+      res.json(await explainQuestion(db, viewer(req), input, { config: ai, caller: aiCaller(req), now }));
+    }),
+  );
 
   /** What this device may do with AI right now, so the UI can explain before anyone tries. */
   app.get(

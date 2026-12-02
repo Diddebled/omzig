@@ -366,8 +366,9 @@ a { color: inherit; }
 .typed-input.is-wrong { border-color: var(--danger); background: #fde8ec; }
 .self-grade { display: grid; gap: 10px; padding: 18px 20px; border-radius: 20px; background: var(--blue-soft); }
 .self-grade-title { margin: 0; font-weight: 700; color: var(--blue); font-size: 0.9rem; }
-.self-grade-answer { margin: 0; font-size: 1.1rem; font-weight: 600; }
-.self-grade-points { margin: 0; font-size: 0.9rem; }
+.self-grade-reason { margin: 0 0 2px; color: var(--ink-soft); font-size: 0.9rem; }
+.self-grade-answer { margin: 0; font-size: 1.1rem; font-weight: 600; text-wrap: pretty; }
+.self-grade-points { margin: 0; font-size: 0.9rem; text-wrap: pretty; }
 .self-grade-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
 .feedback {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
@@ -381,12 +382,16 @@ a { color: inherit; }
 .feedback-title { margin: 0; font-family: var(--font-display); font-size: 1.6rem; }
 .feedback-xp { font-family: var(--font-body); font-weight: 800; font-size: 1rem; margin-left: 6px; }
 .feedback-body { display: grid; gap: 6px; color: var(--ink); max-height: 38dvh; overflow: auto; }
-.feedback-body p { margin: 0; }
+.feedback-body p { margin: 0; text-wrap: pretty; }
 .feedback-label { font-weight: 700; color: var(--danger); }
 .source-quote { margin: 4px 0 0; padding: 8px 12px; border-left: 3px solid #f3a5b3; color: var(--ink-soft); font-style: italic; font-size: 0.95rem; }
 .feedback-next { width: 100%; margin-top: 6px; }
 .feedback-text { display: grid; gap: 8px; min-width: 0; }
 .feedback-when { margin: 0; font-weight: 600; font-size: 0.95rem; color: var(--ink-soft); }
+.feedback-ai { margin: 0; font-weight: 600; }
+.feedback-more { padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / 0.7); text-wrap: pretty; }
+.feedback-more-loading { min-height: 6.5lh; color: var(--ink-soft); }
+.feedback-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 @media (min-width: 640px) {
   .feedback-inner { grid-template-columns: 1fr auto; column-gap: 32px; align-items: end; }
   .feedback-next { width: auto; min-width: 200px; margin-top: 0; }

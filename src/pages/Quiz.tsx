@@ -1,15 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ApiError, api, type DeckDetail, type Question } from "../api.ts";
+import { ApiError, api, type AiStatus, type DeckDetail, type Question } from "../api.ts";
 import { PixelGlow } from "../components/PixelGlow.tsx";
 import { useProfileContext } from "../profile.tsx";
 import { untilText } from "../when.ts";
 
 export type AnswerResult =
-  | { grade: "needs_self_grade" }
-  | { grade: "correct" | "wrong"; correct: boolean; xp: number; inARow: number; profile: { xp: number; streak: number }; nextDue?: string };
+  | { grade: "needs_self_grade"; reason?: string }
+  | {
+      grade: "correct" | "wrong";
+      correct: boolean;
+      xp: number;
+      inARow: number;
+      profile: { xp: number; streak: number };
+      nextDue?: string;
+      feedback?: string;
+    };
 
-type Feedback = { correct: boolean; xp: number; given: string; nextDue?: string };
+type Feedback = {
+  correct: boolean;
+  xp: number;
+  given: string;
+  nextDue?: string;
+  aiFeedback?: string;
+  /** The AI marked this short answer wrong, so the player may say "I was right". `inARow` is the count before it. */
+  overrule?: { inARow: number; status: "idle" | "sending" | "error" };
+};
+type Explained = { status: "loading" } | { status: "done"; text: string } | { status: "error"; text: string };
 
 function shuffle<T>(items: T[]): T[] {
   const out = [...items];
@@ -47,7 +64,9 @@ export function StudySession({
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [selfGrading, setSelfGrading] = useState(false);
+  const [selfGrading, setSelfGrading] = useState<{ reason?: string } | null>(null);
+  const [explained, setExplained] = useState<Explained | null>(null);
+  const [canExplain, setCanExplain] = useState(false);
   const [inARow, setInARow] = useState(0);
   const [stats, setStats] = useState({ correct: 0, xp: 0, best: 0 });
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +74,12 @@ export function StudySession({
   const continueRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const [sheetHeight, setSheetHeight] = useState(0);
+
+  useEffect(() => {
+    api<AiStatus>("GET", "/api/ai")
+      .then((s) => setCanExplain(s.explain.ok))
+      .catch(() => setCanExplain(false));
+  }, []);
 
   const done = index >= order.length;
   const question = order[index];
@@ -84,11 +109,19 @@ export function StudySession({
       try {
         const res = await api<AnswerResult>("POST", "/api/answers", { questionId: question.id, mode, answer: given, selfGrade, inARow });
         if (res.grade === "needs_self_grade") {
-          setSelfGrading(true);
+          setSelfGrading({ reason: res.reason });
           return;
         }
-        setSelfGrading(false);
-        setFeedback({ correct: res.correct, xp: res.xp, given, nextDue: res.nextDue });
+        setSelfGrading(null);
+        const aiSaidWrong = !res.correct && question.type === "short" && selfGrade === undefined;
+        setFeedback({
+          correct: res.correct,
+          xp: res.xp,
+          given,
+          nextDue: res.nextDue,
+          aiFeedback: res.feedback,
+          ...(aiSaidWrong && { overrule: { inARow, status: "idle" as const } }),
+        });
         setInARow(res.inARow);
         setStats((s) => ({ correct: s.correct + (res.correct ? 1 : 0), xp: s.xp + res.xp, best: Math.max(s.best, res.inARow) }));
         onAnswered?.();
@@ -101,8 +134,36 @@ export function StudySession({
     [question, sending, mode, inARow, onAnswered],
   );
 
+  async function explainMore() {
+    if (!question || !feedback) return;
+    setExplained({ status: "loading" });
+    try {
+      const res = await api<{ explanation: string }>("POST", "/api/explain", { questionId: question.id, answer: feedback.given });
+      setExplained({ status: "done", text: res.explanation });
+    } catch (err) {
+      setExplained({ status: "error", text: err instanceof ApiError ? err.message : "Couldn't get an explanation. Try again." });
+    }
+  }
+
+  async function overrule() {
+    if (!question || !feedback?.overrule) return;
+    const { inARow: before } = feedback.overrule;
+    setFeedback({ ...feedback, overrule: { inARow: before, status: "sending" } });
+    try {
+      const res = await api<AnswerResult>("POST", "/api/answers/overrule", { questionId: question.id, answer: feedback.given, inARow: before });
+      if (res.grade === "needs_self_grade") return;
+      setFeedback({ correct: true, xp: res.xp, given: feedback.given, nextDue: res.nextDue, aiFeedback: "Marked right, as you said." });
+      setExplained(null);
+      setInARow(res.inARow);
+      setStats((s) => ({ correct: s.correct + 1, xp: s.xp + res.xp, best: Math.max(s.best, res.inARow) }));
+    } catch {
+      setFeedback({ ...feedback, overrule: { inARow: before, status: "error" } });
+    }
+  }
+
   function next() {
     setFeedback(null);
+    setExplained(null);
     setTyped("");
     setIndex((i) => i + 1);
   }
@@ -207,7 +268,7 @@ export function StudySession({
             long={question.type === "short"}
             value={typed}
             onChange={setTyped}
-            locked={answered || selfGrading}
+            locked={answered || selfGrading !== null}
             sending={sending}
             feedback={feedback}
             onSubmit={() => void submit(typed)}
@@ -216,6 +277,7 @@ export function StudySession({
 
         {selfGrading && (
           <section className="self-grade" aria-label="Grade yourself">
+            {selfGrading.reason && <p className="self-grade-reason">{selfGrading.reason}</p>}
             <p className="self-grade-title">Compare with the model answer</p>
             <p className="self-grade-answer">{question.answer}</p>
             {question.acceptedAnswers.length > 0 && (
@@ -243,11 +305,30 @@ export function StudySession({
                 )}
               </p>
               {feedback.nextDue && <p className="feedback-when">You'll see this again {untilText(feedback.nextDue)}.</p>}
+              {feedback.correct && feedback.aiFeedback && <p className="feedback-ai">{feedback.aiFeedback}</p>}
               {!feedback.correct && (
                 <div className="feedback-body">
+                  {feedback.aiFeedback && <p className="feedback-ai">{feedback.aiFeedback}</p>}
                   <p><span className="feedback-label">Answer:</span> {question.answer}</p>
-                  {question.explanation && <p>{question.explanation}</p>}
+                  {question.explanation && explained?.status !== "done" && <p>{question.explanation}</p>}
                   {question.sourceQuote && <blockquote className="source-quote">{question.sourceQuote}</blockquote>}
+                  {explained?.status === "done" && <p className="feedback-more">{explained.text}</p>}
+                  {/* Holds the explanation's space while it loads, so the sheet grows once, on the tap. */}
+                  {explained?.status === "loading" && <p className="feedback-more feedback-more-loading" role="status">Explaining…</p>}
+                  {explained?.status === "error" && <p className="form-error" role="alert">{explained.text}</p>}
+                  {feedback.overrule?.status === "error" && <p className="form-error" role="alert">Couldn't change that answer. Try again.</p>}
+                </div>
+              )}
+              {!feedback.correct && ((canExplain && (!explained || explained.status === "error")) || feedback.overrule) && (
+                <div className="feedback-actions">
+                  {canExplain && (!explained || explained.status === "error") && (
+                    <button className="btn btn-sm btn-quiet" onClick={() => void explainMore()}>Explain more</button>
+                  )}
+                  {feedback.overrule && (
+                    <button className="btn btn-sm btn-quiet" disabled={feedback.overrule.status === "sending"} onClick={() => void overrule()}>
+                      I was right
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -284,7 +365,7 @@ function TypedAnswer({
   }
   const state = feedback ? (feedback.correct ? "is-right" : "is-wrong") : "";
   return (
-    <form className="typed" onSubmit={submit}>
+    <form className="typed" onSubmit={submit} aria-busy={sending}>
       <label className="sr-only" htmlFor="typed-answer">Your answer</label>
       {long ? (
         <textarea
@@ -293,7 +374,7 @@ function TypedAnswer({
           rows={4}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          readOnly={locked}
+          readOnly={locked || sending}
           placeholder="Write your answer"
           autoFocus
         />
@@ -303,7 +384,7 @@ function TypedAnswer({
           className={`typed-input ${state}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          readOnly={locked}
+          readOnly={locked || sending}
           placeholder="Type the missing word"
           autoComplete="off"
           autoCapitalize="off"
@@ -312,7 +393,7 @@ function TypedAnswer({
         />
       )}
       {!locked && (
-        <button className="btn btn-primary btn-lg" disabled={!value.trim() || sending}>Check</button>
+        <button className="btn btn-primary btn-lg" disabled={!value.trim() || sending}>{sending && long ? "Checking…" : "Check"}</button>
       )}
     </form>
   );

@@ -13,7 +13,8 @@ const scheduler = fsrs({ enable_fuzz: false });
  * A question reviewed for the first time becomes a card, counted against today's new cards.
  * Returns when the card is next due (ISO time). Call inside the answer's transaction.
  */
-export function scheduleCard(db: Db, profileId: number, questionId: number, correct: boolean, now: Date): string {
+/** Schedules the card after an answer. Returns when it's due, and the card as it was before (null if new). */
+export function scheduleCard(db: Db, profileId: number, questionId: number, correct: boolean, now: Date): { due: string; before: string | null } {
   const row = db.prepare("SELECT fsrs FROM cards WHERE profile_id = ? AND question_id = ?").get(profileId, questionId) as
     | { fsrs: string }
     | undefined;
@@ -24,7 +25,16 @@ export function scheduleCard(db: Db, profileId: number, questionId: number, corr
     `INSERT INTO cards (profile_id, question_id, due, fsrs, introduced_day) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (profile_id, question_id) DO UPDATE SET due = excluded.due, fsrs = excluded.fsrs`,
   ).run(profileId, questionId, due, JSON.stringify(next), localDay(now));
-  return due;
+  return { due, before: row?.fsrs ?? null };
+}
+
+/** Puts a card back as `scheduleCard` found it. */
+export function restoreCard(db: Db, profileId: number, questionId: number, before: string | null) {
+  if (before === null) {
+    db.prepare("DELETE FROM cards WHERE profile_id = ? AND question_id = ?").run(profileId, questionId);
+  } else {
+    db.prepare("UPDATE cards SET fsrs = ?, due = ? WHERE profile_id = ? AND question_id = ?").run(before, JSON.parse(before).due, profileId, questionId);
+  }
 }
 
 /** Studyable questions: unflagged, in a deck the profile can see, optionally one deck. */
