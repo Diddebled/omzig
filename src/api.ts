@@ -71,4 +71,9 @@ export type DeckSummary = {
   createdAt: string;
 };
 
-export type Home = { profile: Profile; level: Level; dueCount: number; decks: DeckSummary[] };
+export type Home = { profile: Profile; level: Level; dueCount: number; decks: DeckSummary[]; leaderboard: LeaderboardRow[] };
+
+export type Person = { id: number; nickname: string };
+export type Friend = Person & { xp: number; streak: number };
+export type FriendsData = { friends: Friend[]; incoming: Person[]; outgoing: Person[] };
+export type LeaderboardRow = { id: number; nickname: string; weekXp: number; streak: number; me: boolean };

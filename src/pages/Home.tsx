@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, api, type DeckSummary, type Home as HomeData } from "../api.ts";
+import { ApiError, api, type DeckSummary, type Home as HomeData, type LeaderboardRow } from "../api.ts";
 import { Icon } from "../components/Icon.tsx";
 import { PixelGlow } from "../components/PixelGlow.tsx";
+import { Avatar } from "../components/Avatar.tsx";
 
 export function Home() {
   const [data, setData] = useState<HomeData | null>(null);
@@ -40,7 +41,7 @@ export function Home() {
     );
   }
 
-  const { profile, level, dueCount, decks } = data;
+  const { profile, level, dueCount, decks, leaderboard } = data;
   const mine = decks.filter((d) => d.mine);
   const shared = decks.filter((d) => !d.mine);
   const firstDeck = mine[0] ?? shared[0];
@@ -123,6 +124,7 @@ export function Home() {
             <DeckList decks={shared} />
           </>
         )}
+        <Leaderboard rows={leaderboard} />
       </section>
     </main>
   );
@@ -158,5 +160,44 @@ function DeckList({ decks }: { decks: DeckSummary[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function Leaderboard({ rows }: { rows: LeaderboardRow[] }) {
+  return (
+    <section className="leaderboard" aria-labelledby="leaderboard-title">
+      <div className="library-head">
+        <h2 id="leaderboard-title" className="section-title">This week</h2>
+        <Link className="link-button" to="/friends">
+          {rows.length > 1 ? "Friends" : "Add friends"}
+        </Link>
+      </div>
+      {rows.length <= 1 ? (
+        <div className="empty empty-row">
+          <span className="empty-emoji" aria-hidden="true">🏆</span>
+          <p>Add friends to race them for the most XP this week.</p>
+        </div>
+      ) : (
+        <>
+        {rows.every((r) => r.weekXp === 0) && <p className="muted board-note">Nobody has XP this week yet. Answer a question to take the lead.</p>}
+        <ol className="board">
+          {rows.map((row, i) => (
+            <li key={row.id} className={row.me ? "board-row board-me" : "board-row"}>
+              <span className="board-rank">{i + 1}</span>
+              <Avatar name={row.nickname} me={row.me} />
+              <span className="board-name">
+                {row.nickname}
+                {row.me && <span className="muted"> (you)</span>}
+              </span>
+              <span className="board-streak" title={`${row.streak} day streak`}>
+                <span aria-hidden="true">🔥</span> {row.streak}
+              </span>
+              <span className="xp-pill">{row.weekXp} XP</span>
+            </li>
+          ))}
+        </ol>
+        </>
+      )}
+    </section>
   );
 }

@@ -11,3 +11,11 @@ export function previousDay(day: string): string {
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
   return localDay(new Date(y, m - 1, d - 1));
 }
+
+/** The Monday on or before a YYYY-MM-DD day. */
+export function weekStart(day: string): string {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const date = new Date(y, m - 1, d);
+  const sinceMonday = (date.getDay() + 6) % 7;
+  return localDay(new Date(y, m - 1, d - sinceMonday));
+}

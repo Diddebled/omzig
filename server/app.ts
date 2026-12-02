@@ -3,6 +3,7 @@ import { z } from "zod";
 import { levelFromXp } from "../shared/level.ts";
 import type { Db } from "./db.ts";
 import { visibleDecks } from "./decks.ts";
+import { acceptFriend, friendsView, leaderboard, removeFriend, requestFriend } from "./friends.ts";
 import { HttpError, errorHandler, parseBody, route } from "./http.ts";
 import {
   createProfile,
@@ -79,7 +80,47 @@ export function createApp({ db, env, now }: AppOptions) {
         level: levelFromXp(profile.xp),
         dueCount: due,
         decks: visibleDecks(db, profile.id),
+        leaderboard: leaderboard(db, profile.id, now()),
       });
+    }),
+  );
+
+  const idParam = (raw: unknown) => {
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, "invalid_request", "Bad id");
+    return id;
+  };
+
+  app.get(
+    "/api/friends",
+    route((req, res) => {
+      res.json(friendsView(db, requireProfile(req).id));
+    }),
+  );
+
+  app.post(
+    "/api/friends",
+    route((req, res) => {
+      const me = requireProfile(req);
+      const { nickname } = parseBody(z.object({ nickname: z.string().min(1) }), req.body);
+      const result = requestFriend(db, me.id, nickname, now());
+      res.status(result.friends ? 200 : 201).json(result);
+    }),
+  );
+
+  app.post(
+    "/api/friends/:id/accept",
+    route((req, res) => {
+      acceptFriend(db, requireProfile(req).id, idParam(req.params.id));
+      res.json({ ok: true });
+    }),
+  );
+
+  app.delete(
+    "/api/friends/:id",
+    route((req, res) => {
+      removeFriend(db, requireProfile(req).id, idParam(req.params.id));
+      res.json({ ok: true });
     }),
   );
 
