@@ -3,12 +3,13 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api, type DeckDetail, type Question } from "../api.ts";
 import { PixelGlow } from "../components/PixelGlow.tsx";
 import { useProfileContext } from "../profile.tsx";
+import { untilText } from "../when.ts";
 
 export type AnswerResult =
   | { grade: "needs_self_grade" }
-  | { grade: "correct" | "wrong"; correct: boolean; xp: number; inARow: number; profile: { xp: number; streak: number } };
+  | { grade: "correct" | "wrong"; correct: boolean; xp: number; inARow: number; profile: { xp: number; streak: number }; nextDue?: string };
 
-type Feedback = { correct: boolean; xp: number; given: string };
+type Feedback = { correct: boolean; xp: number; given: string; nextDue?: string };
 
 function shuffle<T>(items: T[]): T[] {
   const out = [...items];
@@ -25,12 +26,14 @@ export function StudySession({
   mode,
   title,
   exitTo,
+  exitLabel,
   onAnswered,
 }: {
   questions: Question[];
   mode: "quiz" | "review";
   title: string;
   exitTo: string;
+  exitLabel: string;
   onAnswered?: () => void;
 }) {
   const navigate = useNavigate();
@@ -50,12 +53,23 @@ export function StudySession({
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const continueRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const [sheetHeight, setSheetHeight] = useState(0);
 
   const done = index >= order.length;
   const question = order[index];
 
   useEffect(() => {
     if (feedback) continueRef.current?.focus();
+  }, [feedback]);
+
+  // Pad the question by the feedback sheet's height so the sheet never hides the answers.
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!feedback || !sheet) return setSheetHeight(0);
+    const observer = new ResizeObserver(() => setSheetHeight(sheet.offsetHeight));
+    observer.observe(sheet);
+    return () => observer.disconnect();
   }, [feedback]);
 
   useEffect(() => {
@@ -74,7 +88,7 @@ export function StudySession({
           return;
         }
         setSelfGrading(false);
-        setFeedback({ correct: res.correct, xp: res.xp, given });
+        setFeedback({ correct: res.correct, xp: res.xp, given, nextDue: res.nextDue });
         setInARow(res.inARow);
         setStats((s) => ({ correct: s.correct + (res.correct ? 1 : 0), xp: s.xp + res.xp, best: Math.max(s.best, res.inARow) }));
         onAnswered?.();
@@ -121,6 +135,7 @@ export function StudySession({
         total={order.length}
         stats={stats}
         exitTo={exitTo}
+        exitLabel={exitLabel}
         onAgain={mode === "quiz" ? restart : undefined}
       />
     );
@@ -154,7 +169,7 @@ export function StudySession({
         <span className="xp-pill" aria-label={`${stats.xp} XP this round`}>{stats.xp} XP</span>
       </header>
 
-      <main className="study-main">
+      <main className="study-main" style={sheetHeight ? { paddingBottom: sheetHeight + 24 } : undefined}>
         <div className="study-meta">
           <span>{index + 1} of {order.length}</span>
           {inARow >= 2 && (
@@ -217,22 +232,25 @@ export function StudySession({
       </main>
 
       {feedback && (
-        <section className={feedback.correct ? "feedback feedback-right" : "feedback feedback-wrong"} aria-live="assertive">
+        <section ref={sheetRef} className={feedback.correct ? "feedback feedback-right" : "feedback feedback-wrong"} aria-live="assertive">
           <div className="feedback-inner">
-            <p className="feedback-title">
-              {feedback.correct ? (
-                <>Nice! <span className="feedback-xp">+{feedback.xp} XP</span></>
-              ) : (
-                "Not quite"
+            <div className="feedback-text">
+              <p className="feedback-title">
+                {feedback.correct ? (
+                  <>Nice! <span className="feedback-xp">+{feedback.xp} XP</span></>
+                ) : (
+                  "Not quite"
+                )}
+              </p>
+              {feedback.nextDue && <p className="feedback-when">You'll see this again {untilText(feedback.nextDue)}.</p>}
+              {!feedback.correct && (
+                <div className="feedback-body">
+                  <p><span className="feedback-label">Answer:</span> {question.answer}</p>
+                  {question.explanation && <p>{question.explanation}</p>}
+                  {question.sourceQuote && <blockquote className="source-quote">{question.sourceQuote}</blockquote>}
+                </div>
               )}
-            </p>
-            {!feedback.correct && (
-              <div className="feedback-body">
-                <p><span className="feedback-label">Answer:</span> {question.answer}</p>
-                {question.explanation && <p>{question.explanation}</p>}
-                {question.sourceQuote && <blockquote className="source-quote">{question.sourceQuote}</blockquote>}
-              </div>
-            )}
+            </div>
             <button ref={continueRef} className="btn btn-primary btn-lg feedback-next" onClick={next}>
               {index + 1 < order.length ? "Continue" : "See results"}
             </button>
@@ -306,6 +324,7 @@ function Results({
   total,
   stats,
   exitTo,
+  exitLabel,
   onAgain,
 }: {
   mode: "quiz" | "review";
@@ -313,6 +332,7 @@ function Results({
   total: number;
   stats: { correct: number; xp: number; best: number };
   exitTo: string;
+  exitLabel: string;
   onAgain?: () => void;
 }) {
   const ratio = total ? stats.correct / total : 0;
@@ -321,7 +341,7 @@ function Results({
     <main className="results">
       <PixelGlow className="results-glow" fade />
       <div className="results-inner">
-        <p className="results-kicker">{mode === "quiz" ? title : "Review done"}</p>
+        <p className="results-kicker">{mode === "quiz" ? title : `${title} done`}</p>
         <h1 className="display results-title">{headline}</h1>
         <div className="results-stats">
           <div className="result-stat">
@@ -340,7 +360,7 @@ function Results({
         <div className="results-actions">
           {onAgain && <button className="btn btn-primary btn-lg" onClick={onAgain}>Play again</button>}
           <Link className={onAgain ? "btn btn-quiet btn-lg" : "btn btn-primary btn-lg"} to={exitTo}>
-            {mode === "quiz" ? "Back to deck" : "Back home"}
+            {exitLabel}
           </Link>
         </div>
       </div>
@@ -378,5 +398,5 @@ export function Quiz() {
       </main>
     );
   }
-  return <StudySession questions={questions} mode="quiz" title={data.deck.title} exitTo={`/decks/${id}`} />;
+  return <StudySession questions={questions} mode="quiz" title={data.deck.title} exitTo={`/decks/${id}`} exitLabel="Back to deck" />;
 }
