@@ -1,0 +1,59 @@
+const TOKEN_KEY = "omzig.token";
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Storage blocked (private mode): the profile lasts for this page load only.
+  }
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers["x-omzig-token"] = token;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  let res: Response;
+  try {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, "offline", "Can't reach Omzig. Check that you're on the same Wi-Fi as the host.");
+  }
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const error = data?.error ?? {};
+    throw new ApiError(res.status, error.code ?? "unknown", error.message ?? `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export type Profile = {
+  id: number;
+  nickname: string;
+  xp: number;
+  streak: number;
+  lastStudyDay: string | null;
+  recoveryCode: string | null;
+};
+
+export type Health = { ok: boolean; ai: { configured: boolean } };

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "nub watch server/index.ts",
+    "dev": "nub --watch-path=server --watch-path=shared server/index.ts",
     "build": "vite build",
     "start": "NODE_ENV=production nub server/index.ts",
     "seed": "nub scripts/seed.ts",
