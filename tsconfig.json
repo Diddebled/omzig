@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["server", "shared", "src", "scripts", "vite.config.ts"]
+  "include": ["server", "shared", "src", "scripts", "control", "vite.config.ts"]
 }
