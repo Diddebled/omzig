@@ -9,6 +9,9 @@ import { Quiz } from "./pages/Quiz.tsx";
 import { Onboarding } from "./pages/Onboarding.tsx";
 import { Review } from "./pages/Review.tsx";
 import { Soon } from "./pages/Soon.tsx";
+import { Live } from "./pages/Live.tsx";
+import { LiveHost } from "./pages/LiveHost.tsx";
+import { LivePlay } from "./pages/LivePlay.tsx";
 import { ProfileProvider, useProfileContext } from "./profile.tsx";
 
 function Gate() {
@@ -26,10 +29,12 @@ function Gate() {
     <Routes>
       <Route path="decks/:id/quiz" element={<Quiz />} />
       <Route path="review" element={<Review />} />
+      <Route path="live/host/:code" element={<LiveHost />} />
+      <Route path="live/:code" element={<LivePlay />} />
       <Route element={<Shell />}>
         <Route index element={<Home />} />
         <Route path="create" element={<Create />} />
-        <Route path="live" element={<Soon title="Play live" />} />
+        <Route path="live" element={<Live />} />
         <Route path="friends" element={<Friends />} />
         <Route path="admin" element={<Admin />} />
         <Route path="decks/:id" element={<Deck />} />
