@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decide } from "./decide.ts";
 
 const HOUR = 3600_000;
-const base = { sessionExists: false, running: false, idleMs: 0, idleLimitMs: 3 * HOUR };
+const base = { offRequested: false, sessionExists: false, running: false, idleMs: 0, idleLimitMs: 3 * HOUR };
 
 describe("decide", () => {
   it("leaves things alone until the switch is first flipped", () => {
@@ -17,8 +17,12 @@ describe("decide", () => {
     expect(decide({ ...base, wanted: "on", sessionExists: true, running: false })).toEqual({ action: "none", autoOff: false });
   });
 
-  it("stops Omzig when it should be off", () => {
-    expect(decide({ ...base, wanted: "off", sessionExists: true, running: true })).toEqual({ action: "stop", autoOff: false });
+  it("stops Omzig when the switch is flipped off", () => {
+    expect(decide({ ...base, wanted: "off", offRequested: true, sessionExists: true, running: true })).toEqual({ action: "stop", autoOff: false });
+  });
+
+  it("leaves a server started by hand alone while the switch stays off", () => {
+    expect(decide({ ...base, wanted: "off", sessionExists: true, running: true, idleMs: 9 * HOUR })).toEqual({ action: "none", autoOff: false });
   });
 
   it("does nothing when off and already stopped", () => {
