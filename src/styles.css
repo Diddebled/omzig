@@ -15,6 +15,7 @@
   --green-soft: #dcfce7;
   --teal: #35d4c1;
   --danger: #c8233f;
+  --gold: #8a5a00;
   --radius: 16px;
   --font-display: "Titan One", "Inter Variable", system-ui, sans-serif;
   --font-body: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
@@ -179,3 +180,54 @@ a { color: inherit; }
 .skeleton { background: rgb(255 255 255 / 0.55); border-radius: 12px; }
 .skeleton-title { width: 60%; height: 56px; }
 .skeleton-card { height: 128px; opacity: 0.7; }
+
+/* Small buttons and notices */
+.btn-sm { padding: 8px 16px; font-size: 0.9rem; }
+.btn-quiet { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-quiet:hover { box-shadow: inset 0 0 0 2px var(--line-strong); }
+.form-ok { color: var(--green); margin: 0; font-weight: 600; }
+.empty-emoji { font-size: 2rem; line-height: 1; }
+.empty-row { grid-auto-flow: column; justify-content: start; text-align: left; padding: 18px 20px; }
+.skeleton-list { height: 180px; background: var(--track); }
+
+/* Friends */
+.friends-page { display: grid; gap: 24px; }
+.friends-page .page-title { margin: 0; }
+.friends-lede { margin: -16px 0 0; }
+.add-friend {
+  display: grid; gap: 10px; background: var(--surface); padding: 18px 20px;
+  border-radius: 20px; box-shadow: var(--shadow-card);
+}
+.add-friend-row { display: flex; gap: 10px; }
+.add-friend-row input { flex: 1; min-width: 0; font-weight: 500; }
+.friend-section { display: grid; gap: 12px; }
+.people { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.person {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 12px;
+  background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius);
+}
+.person-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.person-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person > .person-name { flex: 1; }
+.person-meta { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.person-actions { display: flex; gap: 8px; margin-left: auto; }
+.avatar-friend { background: var(--teal); color: var(--ink); flex: none; }
+.avatar-me { flex: none; }
+@media (max-width: 420px) {
+  .add-friend-row { flex-direction: column; }
+}
+
+/* Leaderboard */
+.leaderboard { display: grid; gap: 12px; margin-top: 24px; }
+.board {
+  list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px;
+  background: var(--surface); border: 2px solid var(--line); border-radius: 20px;
+}
+.board-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; }
+.board-me { background: var(--blue-soft); }
+.board-rank { width: 1.5ch; text-align: center; font-family: var(--font-display); font-size: 1.15rem; color: var(--muted); }
+.board-row:first-child .board-rank { color: var(--gold); }
+.board-note { margin: 0; }
+.board-name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-streak { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-soft); white-space: nowrap; }
