@@ -9,7 +9,7 @@ type Source = "upload" | "paste" | "url";
 const sources: Array<{ value: Source; label: string; note: string; icon: IconName }> = [
   { value: "upload", label: "Upload", note: "PDF, notes, photos", icon: "upload" },
   { value: "paste", label: "Paste", note: "Any text", icon: "text" },
-  { value: "url", label: "Web page", note: "An article", icon: "link" },
+  { value: "url", label: "Link", note: "Article or YouTube", icon: "link" },
 ];
 const typeOptions: Array<{ value: QuestionType; label: string }> = [
   { value: "mcq", label: "Multiple choice" },
@@ -229,6 +229,7 @@ export function Create() {
           <label className="field">
             <span>Web address</span>
             <input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://en.wikipedia.org/wiki/Photosynthesis" autoComplete="off" />
+            <span className="muted field-hint">A YouTube link works too, if the video has captions.</span>
           </label>
         )}
 

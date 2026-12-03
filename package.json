@@ -25,6 +25,7 @@
     "ts-fsrs": "^5.4.2",
     "unpdf": "^2.2.3",
     "ws": "^8.23.1",
+    "youtube-transcript-plus": "^2.0.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
