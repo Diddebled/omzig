@@ -97,8 +97,8 @@ async function chatJson<T>(
           ],
           response_format: { type: "json_object" },
           max_tokens: request.maxTokens,
-          // DeepSeek and Ollama both read this; leaving it out keeps the model's default thinking.
-          ...(!thinking && { reasoning_effort: "none" }),
+          // DeepSeek's switch (it rejects reasoning_effort "none"). Left out, the model thinks by default.
+          ...(!thinking && { thinking: { type: "disabled" } }),
         }),
         signal: AbortSignal.any([AbortSignal.timeout(request.action === "generate" ? 300_000 : 60_000), ...(deps.signal ? [deps.signal] : [])]),
       });
