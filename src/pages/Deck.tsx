@@ -51,7 +51,7 @@ export function Deck() {
   if (error) {
     return (
       <main className="page page-narrow state-page">
-        <img className="pixelated" src="/favicon.png" alt="" width={63} height={57} />
+        <img className="pixelated" src="/logo.png" alt="" width={63} height={57} />
         <p className="form-error" role="alert">{error}</p>
         <Link className="btn btn-primary" to="/">Back to home</Link>
       </main>

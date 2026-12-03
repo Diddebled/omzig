@@ -35,7 +35,7 @@ export function Shell() {
     <div className="shell">
       <header className="topbar">
         <NavLink to="/" className="brand" aria-label="Omzig home">
-          <img className="pixelated" src="/favicon.png" alt="" width={32} height={29} />
+          <img className="pixelated" src="/logo.png" alt="" width={32} height={29} />
           <span className="wordmark">Omzig</span>
         </NavLink>
         <nav className="nav" aria-label="Main">
