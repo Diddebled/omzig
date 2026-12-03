@@ -10,7 +10,7 @@ import { publicOrigin, tlsOptions } from "./network.ts";
 const root = resolve(import.meta.dirname, "..");
 const port = Number(process.env.PORT ?? 3000);
 const production = process.env.NODE_ENV === "production";
-const tls = tlsOptions(process.env);
+const tls = tlsOptions(process.env, resolve(root, "certs/local"));
 const origin = publicOrigin(process.env);
 const scheme = tls ? "https" : "http";
 const host = process.env.OMZIG_BIND_HOST?.trim() || "0.0.0.0";

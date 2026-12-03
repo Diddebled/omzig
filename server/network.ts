@@ -1,12 +1,21 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ServerOptions } from "node:https";
 
 export type NetworkEnv = Record<string, string | undefined>;
 
-/** TLS is opt-in. A partial configuration must fail rather than fall back to plaintext. */
-export function tlsOptions(env: NetworkEnv): ServerOptions | undefined {
-  const cert = env.OMZIG_TLS_CERT?.trim();
-  const key = env.OMZIG_TLS_KEY?.trim();
+/** Explicit certificate paths win; generated local TLS is enabled after setup unless disabled. */
+export function tlsOptions(env: NetworkEnv, localDir?: string): ServerOptions | undefined {
+  let cert = env.OMZIG_TLS_CERT?.trim();
+  let key = env.OMZIG_TLS_KEY?.trim();
+  if (!cert && !key && localDir && env.OMZIG_TLS_LOCAL !== "off") {
+    const generatedCert = join(localDir, "server.pem");
+    const generatedKey = join(localDir, "server-key.pem");
+    if (existsSync(generatedCert) || existsSync(generatedKey)) {
+      cert = generatedCert;
+      key = generatedKey;
+    }
+  }
   if (!cert && !key) return undefined;
   if (!cert || !key) throw new Error("Set both OMZIG_TLS_CERT and OMZIG_TLS_KEY.");
   return { cert: readFileSync(cert), key: readFileSync(key), minVersion: "TLSv1.2" };
