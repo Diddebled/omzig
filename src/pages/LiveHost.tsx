@@ -14,10 +14,11 @@ function useJoinUrl(code: string) {
   const [origin, setOrigin] = useState<string | null>(local ? null : location.origin);
   const [noWifi, setNoWifi] = useState(false);
   useEffect(() => {
-    if (!local) return;
-    api<{ addresses: string[] }>("GET", "/api/lan")
-      .then(({ addresses }) => {
-        if (addresses[0]) setOrigin(`${location.protocol}//${addresses[0]}:${location.port}`);
+    api<{ addresses: string[]; publicOrigin?: string }>("GET", "/api/lan")
+      .then(({ addresses, publicOrigin }) => {
+        if (publicOrigin) setOrigin(publicOrigin);
+        else if (!local) setOrigin(location.origin);
+        else if (addresses[0]) setOrigin(`${location.protocol}//${addresses[0]}${location.port ? `:${location.port}` : ""}`);
         else {
           setOrigin(location.origin);
           setNoWifi(true);

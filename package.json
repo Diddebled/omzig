@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "nub --watch-path=server --watch-path=shared server/index.ts",
     "build": "vite build",
+    "setup:https": "node scripts/setup-https.mjs",
     "start": "NODE_ENV=production nub server/index.ts",
     "seed": "nub scripts/seed.ts",
     "check": "tsc --noEmit",

@@ -10,3 +10,8 @@ decisions.tsv
 .audit/
 # Local issue tracker: issues stay on this machine
 /issues.md
+
+# Local TLS material
+/certs/
+*.key
+*.pem

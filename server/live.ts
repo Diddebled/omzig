@@ -1,11 +1,13 @@
 import { randomInt } from "node:crypto";
 import type { IncomingMessage, Server } from "node:http";
+import type { Server as SecureServer } from "node:https";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { Db } from "./db.ts";
 import { accessDeck, deckQuestions, type Viewer } from "./decks.ts";
 import { HttpError } from "./http.ts";
+import { allowedSocketOrigin, HEARTBEAT_MS, MAX_SOCKET_BACKLOG, snapshotKey } from "./network.ts";
 import type { ProfileRow } from "./profiles.ts";
 import { Room, RoomError, playableQuestions } from "./room.ts";
 
@@ -29,13 +31,13 @@ const messageSchema = z.discriminatedUnion("t", [
 ]);
 
 type Live = { code: string; deckTitle: string; room: Room; sockets: Set<Client>; idleSince: number | null };
-type Client = { ws: WebSocket; profile: ProfileRow; code: string | null; role: "host" | "player" | null };
+type Client = { ws: WebSocket; profile: ProfileRow; code: string | null; role: "host" | "player" | null; lastState?: string };
 
 const tickMs = 250;
 /** A room nobody is connected to is closed after this long. */
 const idleLimitMs = 30 * 60 * 1000;
 
-export function createLive(db: Db, now: () => Date) {
+export function createLive(db: Db, now: () => Date, joinOrigin?: string) {
   const rooms = new Map<string, Live>();
   const ms = () => now().getTime();
 
@@ -58,15 +60,33 @@ export function createLive(db: Db, now: () => Date) {
     return { code };
   }
 
-  function send(ws: WebSocket, msg: unknown) {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  function send(ws: WebSocket, msg: unknown): boolean {
+    if (ws.readyState !== ws.OPEN) return false;
+    if (ws.bufferedAmount > MAX_SOCKET_BACKLOG) {
+      // A reconnect receives a fresh snapshot instead of replaying stale queued game states.
+      ws.terminate();
+      return false;
+    }
+    ws.send(JSON.stringify(msg), (error) => { if (error) ws.terminate(); });
+    return true;
   }
 
   function broadcast(live: Live) {
     const t = ms();
+    const views = new Map<string | number, { view: ReturnType<Room["hostView"]> | ReturnType<Room["playerView"]>; key: string }>();
     for (const c of live.sockets) {
-      const view = c.role === "host" ? live.room.hostView(t) : live.room.playerView(c.profile.id, t);
-      send(c.ws, { t: "state", role: c.role, code: live.code, deckTitle: live.deckTitle, mode: live.room.settings.mode, view });
+      if (c.ws.readyState !== c.ws.OPEN) continue;
+      const id = c.role === "host" ? "host" : c.profile.id;
+      let snapshot = views.get(id);
+      if (!snapshot) {
+        const view = c.role === "host" ? live.room.hostView(t) : live.room.playerView(c.profile.id, t);
+        snapshot = { view, key: snapshotKey(view) };
+        views.set(id, snapshot);
+      }
+      if (c.lastState === snapshot.key) continue;
+      if (send(c.ws, { t: "state", role: c.role, code: live.code, deckTitle: live.deckTitle, mode: live.room.settings.mode, view: snapshot.view })) {
+        c.lastState = snapshot.key;
+      }
     }
   }
 
@@ -80,6 +100,7 @@ export function createLive(db: Db, now: () => Date) {
     if (c.code && c.code !== live.code) detach(c);
     c.code = live.code;
     c.role = role;
+    c.lastState = undefined;
     live.sockets.add(c);
     live.idleSince = null;
   }
@@ -155,10 +176,16 @@ export function createLive(db: Db, now: () => Date) {
   }
 
   /** Serves `/ws` on the HTTP server; other upgrades (Vite's hot reload) are left alone. */
-  function attach(server: Server) {
-    const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  function attach(server: Server | SecureServer) {
+    // Small LAN messages do not justify WebSocket compression's CPU and memory cost.
+    const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024, perMessageDeflate: false });
+    const alive = new WeakSet<WebSocket>();
     const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
       if (new URL(req.url ?? "/", "http://x").pathname !== "/ws") return;
+      if (!allowedSocketOrigin(req.headers.origin, req.headers.host, joinOrigin)) {
+        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+        return;
+      }
       const profile = profileFor(req);
       if (!profile) {
         socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
@@ -166,6 +193,9 @@ export function createLive(db: Db, now: () => Date) {
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
         const client: Client = { ws, profile, code: null, role: null };
+        alive.add(ws);
+        ws.on("pong", () => alive.add(ws));
+        ws.on("error", () => ws.terminate());
         ws.on("message", (data) => handle(client, String(data)));
         ws.on("close", () => detach(client));
       });
@@ -173,8 +203,18 @@ export function createLive(db: Db, now: () => Date) {
     server.on("upgrade", onUpgrade);
     const timer = setInterval(tickAll, tickMs);
     timer.unref();
+    const heartbeat = setInterval(() => {
+      for (const ws of wss.clients) {
+        if (ws.readyState !== ws.OPEN) continue;
+        if (!alive.has(ws)) { ws.terminate(); continue; }
+        alive.delete(ws);
+        ws.ping();
+      }
+    }, HEARTBEAT_MS);
+    heartbeat.unref();
     server.on("close", () => {
       clearInterval(timer);
+      clearInterval(heartbeat);
       server.off("upgrade", onUpgrade);
       for (const ws of wss.clients) ws.terminate();
       wss.close();

@@ -29,18 +29,29 @@ export function useLive(hello: (send: Send) => void) {
     let stopped = false;
     let retries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let connectTimeout: ReturnType<typeof setTimeout> | undefined;
 
     function open() {
+      if (stopped || navigator.onLine === false) return;
+      clearTimeout(timer);
+      clearTimeout(connectTimeout);
       const scheme = location.protocol === "https:" ? "wss" : "ws";
       const socket = new WebSocket(`${scheme}://${location.host}/ws?token=${encodeURIComponent(getToken() ?? "")}`);
       ws.current = socket;
+      connectTimeout = setTimeout(() => {
+        if (socket.readyState === WebSocket.CONNECTING) socket.close();
+      }, 10_000);
       socket.onopen = () => {
+        if (stopped || ws.current !== socket) return;
+        clearTimeout(connectTimeout);
         retries = 0;
         setConnection("open");
         helloRef.current(send);
       };
       socket.onmessage = (e) => {
-        const msg = JSON.parse(String(e.data));
+        if (stopped || ws.current !== socket) return;
+        let msg;
+        try { msg = JSON.parse(String(e.data)); } catch { return; }
         if (msg.t === "state") {
           setState({ ...msg, receivedAt: performance.now() });
           setError(null);
@@ -49,7 +60,10 @@ export function useLive(hello: (send: Send) => void) {
       socket.onclose = () => {
         if (stopped || ws.current !== socket) return;
         setConnection("lost");
-        timer = setTimeout(open, Math.min(5000, 500 * 2 ** retries++));
+        clearTimeout(connectTimeout);
+        // Jitter prevents a classroom of phones reconnecting in lockstep.
+        const delay = Math.min(10_000, 500 * 2 ** Math.min(retries++, 5));
+        timer = setTimeout(open, delay * (0.75 + Math.random() * 0.5));
       };
     }
 
@@ -61,11 +75,18 @@ export function useLive(hello: (send: Send) => void) {
       }
     }
 
+    function onOnline() {
+      const s = ws.current?.readyState;
+      if (s !== WebSocket.OPEN && s !== WebSocket.CONNECTING) open();
+    }
     open();
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
     return () => {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(connectTimeout);
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisible);
       ws.current?.close();
     };
@@ -79,8 +100,15 @@ export function useSecondsLeft(endsIn: number | null, receivedAt: number, paused
   const [, setFrame] = useState(0);
   useEffect(() => {
     if (endsIn === null || paused) return;
-    const id = setInterval(() => setFrame((f) => f + 1), 200);
-    return () => clearInterval(id);
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const remaining = endsIn - (performance.now() - receivedAt);
+      setFrame((f) => f + 1);
+      if (remaining > 0) timer = setTimeout(tick, (remaining % 1000 || 1000) + 10);
+    };
+    const remaining = endsIn - (performance.now() - receivedAt);
+    timer = setTimeout(tick, Math.max(0, remaining > 0 ? (remaining % 1000 || 1000) + 10 : 0));
+    return () => clearTimeout(timer);
   }, [endsIn, receivedAt, paused]);
   if (endsIn === null) return null;
   const left = paused ? endsIn : endsIn - (performance.now() - receivedAt);

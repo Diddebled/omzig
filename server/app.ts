@@ -13,6 +13,7 @@ import { acceptFriend, friendsView, leaderboard, removeFriend, requestFriend } f
 import { HttpError, errorHandler, parseBody, route } from "./http.ts";
 import { gatherMaterial } from "./ingest.ts";
 import { lanAddresses } from "./lan.ts";
+import { publicOrigin } from "./network.ts";
 import { createLive, hostRoomSchema } from "./live.ts";
 import { dueCount, reviewSession } from "./review.ts";
 import {
@@ -37,6 +38,12 @@ export function createApp({ db, env, now }: AppOptions) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "2mb" }));
+  const joinOrigin = publicOrigin(env);
+  app.use("/api", (_req, res, next) => {
+    // Never cache private deck data, profile tokens, recovery codes or admin responses.
+    res.set("Cache-Control", "no-store");
+    next();
+  });
   app.use("/api", loadProfile(db, now));
 
   const ai = readAiConfig(env);
@@ -142,7 +149,7 @@ export function createApp({ db, env, now }: AppOptions) {
     admin: admin.isAdmin(req),
   });
 
-  const live = createLive(db, now);
+  const live = createLive(db, now, joinOrigin);
 
   app.post(
     "/api/rooms",
@@ -152,7 +159,7 @@ export function createApp({ db, env, now }: AppOptions) {
   );
 
   app.get("/api/lan", (_req, res) => {
-    res.json({ addresses: lanAddresses() });
+    res.json({ addresses: lanAddresses(), ...(joinOrigin && { publicOrigin: joinOrigin }) });
   });
 
   app.get("/api/admin/status", (req, res) => {
