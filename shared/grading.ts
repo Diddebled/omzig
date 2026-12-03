@@ -1,4 +1,5 @@
 import type { QuestionType } from "./question.ts";
+import { equalNumbers, numericText, numericValue } from "./numeric.ts";
 
 export type Gradable = { type: QuestionType; choices: string[]; answer: string; acceptedAnswers: string[] };
 export type Grade = "correct" | "wrong" | "needs_ai";
@@ -43,7 +44,12 @@ export function gradeAnswer(question: Gradable, given: string): Grade {
     case "fill": {
       const typed = normalize(given);
       if (!typed) return "wrong";
+      const givenNumber = numericValue(given);
       const ok = [question.answer, ...question.acceptedAnswers].some((option) => {
+        const targetNumber = numericValue(option);
+        if (givenNumber || targetNumber) return !!givenNumber && !!targetNumber && equalNumbers(givenNumber, targetNumber);
+        // The ordinary word normalizer removes minus signs and other meaningful operators.
+        if (/\d/.test(option) || /\d/.test(given)) return numericText(option) === numericText(given);
         const target = normalize(option);
         return target === typed || editDistance(target, typed) <= typosAllowed(target);
       });

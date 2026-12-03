@@ -56,11 +56,13 @@ export function StudySession({
   const navigate = useNavigate();
   const { refresh } = useProfileContext();
   const [round, setRound] = useState(0);
-  const order = useMemo(
-    () => (mode === "quiz" ? shuffle(questions) : questions).map((q) => (q.type === "mcq" ? { ...q, choices: shuffle(q.choices) } : q)),
+  const [roundQuestions, setRoundQuestions] = useState<Question[] | null>(null);
+  const [missed, setMissed] = useState<Question[]>([]);
+  const order = useMemo(() => {
+    const pool = mode === "quiz" ? (roundQuestions ?? questions) : questions;
+    return (mode === "quiz" ? shuffle(pool) : pool).map((q) => (q.type === "mcq" ? { ...q, choices: shuffle(q.choices) } : q));
     // `round` is a dependency so "Play again" reshuffles.
-    [questions, mode, round],
-  );
+  }, [questions, mode, round, roundQuestions]);
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -162,13 +164,17 @@ export function StudySession({
   }
 
   function next() {
+    if (!feedback || !question || feedback.overrule?.status === "sending") return;
+    if (mode === "quiz" && !feedback.correct) setMissed((items) => [...items, question]);
     setFeedback(null);
     setExplained(null);
     setTyped("");
     setIndex((i) => i + 1);
   }
 
-  function restart() {
+  function restart(retryMissed = false) {
+    setRoundQuestions(retryMissed ? missed : null);
+    setMissed([]);
     setRound((r) => r + 1);
     setIndex(0);
     setInARow(0);
@@ -197,7 +203,9 @@ export function StudySession({
         stats={stats}
         exitTo={exitTo}
         exitLabel={exitLabel}
-        onAgain={mode === "quiz" ? restart : undefined}
+        onAgain={mode === "quiz" ? () => restart() : undefined}
+        onRetryMissed={mode === "quiz" && missed.length > 0 ? () => restart(true) : undefined}
+        missedCount={missed.length}
       />
     );
   }
@@ -332,7 +340,7 @@ export function StudySession({
                 </div>
               )}
             </div>
-            <button ref={continueRef} className="btn btn-primary btn-lg feedback-next" onClick={next}>
+            <button ref={continueRef} className="btn btn-primary btn-lg feedback-next" disabled={feedback.overrule?.status === "sending"} onClick={next}>
               {index + 1 < order.length ? "Continue" : "See results"}
             </button>
           </div>
@@ -407,6 +415,8 @@ function Results({
   exitTo,
   exitLabel,
   onAgain,
+  onRetryMissed,
+  missedCount,
 }: {
   mode: "quiz" | "review";
   title: string;
@@ -415,6 +425,8 @@ function Results({
   exitTo: string;
   exitLabel: string;
   onAgain?: () => void;
+  onRetryMissed?: () => void;
+  missedCount: number;
 }) {
   const ratio = total ? stats.correct / total : 0;
   const headline = ratio === 1 ? "Perfect round!" : ratio >= 0.7 ? "Nice work!" : ratio >= 0.4 ? "Getting there" : "Keep at it";
@@ -439,7 +451,8 @@ function Results({
           </div>
         </div>
         <div className="results-actions">
-          {onAgain && <button className="btn btn-primary btn-lg" onClick={onAgain}>Play again</button>}
+          {onRetryMissed && <button className="btn btn-primary btn-lg" onClick={onRetryMissed}>Retry missed questions ({missedCount})</button>}
+          {onAgain && <button className={onRetryMissed ? "btn btn-quiet btn-lg" : "btn btn-primary btn-lg"} onClick={onAgain}>Play again</button>}
           <Link className={onAgain ? "btn btn-quiet btn-lg" : "btn btn-primary btn-lg"} to={exitTo}>
             {exitLabel}
           </Link>
