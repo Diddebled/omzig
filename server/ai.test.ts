@@ -27,7 +27,7 @@ describe("AI client", () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]!.auth).toBe("Bearer test-key");
     expect(seen[0]!.body).toMatchObject({ model: "flash-test", response_format: { type: "json_object" } });
-    expect(seen[0]!.body).not.toHaveProperty("reasoning_effort");
+    expect(seen[0]!.body).not.toHaveProperty("thinking");
     expect(JSON.stringify(seen[0]!.body.messages)).toContain("Some notes about B.");
   });
 
@@ -35,7 +35,9 @@ describe("AI client", () => {
     const { seen, config } = await stub([JSON.stringify({ correct: true, feedback: "You named the key idea." })]);
     const result = await gradeShortAnswer({ config }, { prompt: "Why?", modelAnswer: "Because.", keyPoints: ["cause"], given: "Because of the cause" });
     expect(result.data).toEqual({ correct: true, feedback: "You named the key idea." });
-    expect(seen[0]!.body.reasoning_effort).toBe("none");
+    // DeepSeek's chat API turns thinking off with this field; it rejects reasoning_effort "none".
+    expect(seen[0]!.body.thinking).toEqual({ type: "disabled" });
+    expect(seen[0]!.body).not.toHaveProperty("reasoning_effort");
   });
 
   test("retries once after bad JSON and counts the tokens of both calls", async () => {
@@ -56,7 +58,9 @@ describe("AI client", () => {
   test("AI_THINKING=off turns thinking off for generation too", async () => {
     const { seen, config } = await stub([JSON.stringify(drafts)]);
     await generateQuestions({ config: { ...config, thinking: "off" } }, { material: "notes", count: 2, types: ["mcq"] });
-    expect(seen[0]!.body.reasoning_effort).toBe("none");
+    // DeepSeek's chat API turns thinking off with this field; it rejects reasoning_effort "none".
+    expect(seen[0]!.body.thinking).toEqual({ type: "disabled" });
+    expect(seen[0]!.body).not.toHaveProperty("reasoning_effort");
   });
 
   test("without a key it refuses before calling anything", async () => {
