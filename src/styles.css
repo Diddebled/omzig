@@ -93,6 +93,7 @@ a { color: inherit; }
 }
 .field input::placeholder, .field textarea::placeholder { color: #6b7280; }
 .field input:focus, .field textarea:focus { outline: none; border-color: var(--blue); }
+.field-hint { font-weight: 400; font-size: 0.9rem; }
 
 /* Shell */
 .shell { min-height: 100dvh; background: var(--canvas); padding-bottom: 88px; }
