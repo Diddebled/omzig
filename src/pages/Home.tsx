@@ -21,7 +21,7 @@ export function Home() {
   if (error) {
     return (
       <main className="page page-narrow state-page">
-        <img className="pixelated" src="/favicon.png" alt="" width={63} height={57} />
+        <img className="pixelated" src="/logo.png" alt="" width={63} height={57} />
         <p className="form-error" role="alert">{error}</p>
         <button className="btn btn-primary" onClick={load}>Try again</button>
       </main>
@@ -109,7 +109,7 @@ export function Home() {
         </div>
         {mine.length === 0 ? (
           <div className="empty">
-            <img className="pixelated" src="/favicon.png" alt="" width={63} height={57} />
+            <img className="pixelated" src="/logo.png" alt="" width={63} height={57} />
             <p>Drop in notes, a PDF or a photo and Omzig turns it into a quiz.</p>
             <Link className="btn btn-primary" to="/create">
               <Icon name="plus" size={18} /> Make a deck
